@@ -18,3 +18,7 @@ MAILTO="someone@example.com"
 #Ansible: start startup_cron.sh script at reboot
 @reboot /home/pi/digital_meter/startup_cron.sh &
 ```
+
+python3 -m venv .venv
+source .venv/bin/activate
+pip install -r requirements.txt
