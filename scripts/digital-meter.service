@@ -1,0 +1,17 @@
+# Installed by scripts/install.sh as /etc/systemd/system/digital-meter.service
+# __APP_USER__ and __APP_DIR__ are filled in by the install script.
+[Unit]
+Description=Digital meter (P1) application in tmux
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+User=__APP_USER__
+WorkingDirectory=__APP_DIR__
+ExecStart=__APP_DIR__/scripts/sessions.sh start
+ExecStop=__APP_DIR__/scripts/sessions.sh stop
+
+[Install]
+WantedBy=multi-user.target

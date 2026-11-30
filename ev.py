@@ -20,17 +20,10 @@ from rich import inspect
 
 from rich.traceback import install
 
-install(width=180, extra_lines=10, show_locals=True)
+# no show_locals here: this script reads credentials, they must not end up on screen or in a log
+install(width=180, extra_lines=10, show_locals=False)
 
 from config import cable_info, cable_control_json
-
-socket_info = {
-    "remote_ips":  ["192.168.15.130"],  # hosts able to give instructions to the meter
-    "server_port": 8080,               # port for the digital meter server
-    "dest_ip": "192.168.15.89",        # destination ip for meter data and notifications
-    "dest_port": 8080,                 # destination port for meter data and notifications
-    "ws_url": "ws://{dest_ip}:{dest_port}/ws"}  # websocket url
-
 
 # Import the audiconnectpy package.
 # from audiconnectpy import AudiConnect

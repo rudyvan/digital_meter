@@ -58,3 +58,10 @@ ths_map = {
     "gas^purchased_gas^heating": "",
     "domestic_water^pidpa": "water_meter",
 }
+
+# Settings of this installation that should not go to git (addresses, serial numbers, pins) can be put in a file
+# config_local.py next to this one. Every name defined there replaces the one with the same name above.
+try:
+    from config_local import *  # noqa: F401,F403
+except ImportError:
+    pass

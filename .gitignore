@@ -1,3 +1,22 @@
+# state and logs of the running application
 data.pickle
+data.pickle.tmp
+data.pickle.unreadable-*
 data.json
+log_info.log
+history/
 
+# settings and credentials of this installation
+.secrets.json
+config_local.py
+
+# python
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+.ruff_cache/
+
+# editor
+.idea/
+.DS_Store

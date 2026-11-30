@@ -222,70 +222,59 @@ A cloud application could be more powerful as it could include weather predictio
 
 # Installation
 
-Warning: the installation is not for the fainted of hart, as it requires some knowledge of the raspberry pi and linux.
+The installation on a Raspberry Pi is done by a script. The terminal manager TMUX is used to run the application in the background and to give each part its own screen, the script installs it.
 
-Personally, an ansible script to install the application on a raspberry pi (or on Apple Mac or Ubuntu) can simplify and make the installation repeatable.
-Alternatively a docker setup.
-
-The terminal manager TMUX need to be setup, as the application is started in a tmux environment, which allows to run the application in the background and have terminal views and windows created by the application viewable on another terminal.
-
-Anyway, the following steps describe how to install the application on a Raspberry Pi.
-
-The application is written in Python and to ensure that the application runs in a controlled environment, it is recommended to use a virtual environment. The following steps describe how to install the application on a Raspberry Pi.
-
-Visit the github page of pyenv and follow the instructions to install pyenv-virtualenv on your raspberry pi and install the shell extension.
-
-https://github.com/pyenv/pyenv-virtualenv
-
-as example, the following commands should be executed:
+1. Write the latest Raspberry Pi OS (the Lite version is enough) to the SD card with Raspberry Pi Imager, boot and log in.
+2. Get the source and run the install script, as the user that will run the application (not as root):
 
 ```bash
-curl https://pyenv.run | bash
-export PATH="/home/pi/.pyenv/bin:$PATH"
-echo -e "\nexport PATH=\"~/.pyenv/bin:$PATH\""
-echo -e "eval \"$(pyenv init -)\"\neval \"$(pyenv virtualenv-init -)\"\n" >>./.bashrc
-exec "$SHELL"
-pyenv install 3.12.2
-pyenv virtualenv 3.12.2 digital_meter
-mkdir digital_meter
+sudo apt-get install -y git
+git clone https://github.com/rudyvan/digital_meter.git
 cd digital_meter
-pyenv local digital_meter
+./scripts/install.sh --os-upgrade
 ```
 
+The script can be run again at any time. It does the following:
 
-After successful installation the follow lines should add to your .bashrc file in the home directory of the user pi:
+- brings the system packages to their latest version (only with `--os-upgrade`) and installs tmux, git and curl
+- gives the user access to the serial port of the P1 cable (group dialout, active after the next login)
+- installs [uv](https://docs.astral.sh/uv/), and with it the python version of the file `.python-version` and the packages of `requirements.txt`, in the folder `.venv` of the project
+- installs the service `digital-meter`, which starts the application in its tmux sessions at boot
+
+It does not move an existing system to a new major release of Raspberry Pi OS, for that write a fresh SD card.
+
+3. Start the application, or reboot:
 
 ```bash
-export PYENV_ROOT="/home/pi/.pyenv" 
-export PATH="$PYENV_ROOT/bin:$PATH" 
-eval "$(pyenv init -)" 
-eval "$(pyenv virtualenv-init -)"
+sudo systemctl start digital-meter
 ```
 
-Reboot and ensure you enter the virtual environment when you visit the digital_meter directory.
+| What | Command |
+|---|---|
+| start, stop or restart the application | `sudo systemctl start digital-meter` (or `stop`, `restart`) |
+| update to the newest source and packages, then restart | `./scripts/update.sh` |
+| the same, and update all system packages | `./scripts/update.sh --os` |
+| rebuild only the python environment | `./scripts/install.sh --python-only` |
 
-Now install the required python imports:
+The application is kept running by `scripts/run_forever.sh`: when it stops on a problem it is started again, a little later each time when it keeps failing right at the start.
 
-```bash
-pip install -r requirements.txt
+## Your own settings
+
+`config.py` holds the settings. Put the ones of your installation (addresses, serial numbers) in a file `config_local.py` next to it: every name defined there replaces the one in `config.py`, and the file is not sent to git. For example:
+
+```python
+serial_port = '/dev/ttyUSB1'
 ```
 
-To autostart at boot, add the following line to the crontab of the user pi:
+## Coming from the previous way of installing
 
-```bash
-sudo crontab -e -u pi
-```
+Earlier versions were started by a line in the crontab (`@reboot .../startup_cron.sh`) and used pyenv. After running `./scripts/install.sh`:
 
-select nano as editor, then add this line at the end of the file:
+- the script removes the `@reboot` line from the crontab itself (the crontab as it was is kept in a file in the home folder), so the application is not started twice
+- the pyenv lines in `.bashrc` are no longer needed
+- `do.sh`, `do_py.sh` and `startup_cron.sh` are still in the project for existing installations and will be removed later
 
-```bash
-@reboot /home/pi/digital_meter/startup_cron.sh
-```
-
-Finish with `Ctrl+x`, `y` and `enter`.
-
-The application is started by the script `startup_cron.sh` which is located in the root of the project. 
-The script activates the virtual environment and starts the different applications each in a tmux session.
+## Output on a display connected to the Raspberry Pi
 
 Should you want to show the output to a display connected to your raspberry pi at boot? 
 
@@ -364,10 +353,18 @@ The application will stop when you close the current pane.
 
 ## Running the application - manual
 
-To run the application manually, activate the virtual environment and run the application.
+To run the application manually, without the service, stop the service and start it with the python of the project:
 
-```bash 
-./do_py.sh dm.py
+```bash
+sudo systemctl stop digital-meter
+.venv/bin/python dm.py
+```
+
+## Tests
+
+```bash
+uv pip install --python .venv/bin/python -r requirements-dev.txt
+.venv/bin/python -m pytest
 ```
 
 ## Remotely Accessing the application
@@ -424,6 +421,8 @@ At the end of each day, the application writes a json file with usage, cost and 
 No cleaning is needed as only 365 * 2 files are kept.
 
 Object and data for cost calculation are stored in a pickle file in the root of the project.
+
+The meter sends its data every second. To spare the SD card, the pickle file and its readable copy `data.json` (both in the root of the project) are written once a minute, and directly at a new day, a new day peak and when the application stops. Nothing is lost when the power fails in between: the file holds the meter totals of the last saved reading, so the first reading after a restart covers the gap.
 
 If you need to start fresh or changed objects, delete the pickle file, it will also happen if the pickle file is corrupted.
 

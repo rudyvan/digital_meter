@@ -14,8 +14,13 @@ class PickleIt:
         super().__init__(*args, **kwargs)
 
     def var_save(self, selfie):
-        with open(pickle_file, "wb") as f:
+        """ write to a temporary file first and swap it in, so a power cut never leaves half a file behind """
+        tmp_file = f"{pickle_file}.tmp"
+        with open(tmp_file, "wb") as f:
             pickle.dump(selfie.data, f, pickle.HIGHEST_PROTOCOL)
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(tmp_file, pickle_file)
 
     def var_restore(self, selfie):
         """This script manages the pickle load from a file"""
@@ -25,7 +30,10 @@ class PickleIt:
                     selfie.data = pickle.load(f)
                 self.log_app.add(f"{pickle_file} loaded")
             except Exception as e:
-                self.log_app.add(f"!! err_pickle_load {pickle_file} {e}", tpe="error")
+                # keep the unreadable file for inspection, the next save would overwrite it
+                kept = f"{pickle_file}.unreadable-{datetime.datetime.now():%Y%m%d-%H%M%S}"
+                os.replace(pickle_file, kept)
+                self.log_app.add(f"!! err_pickle_load {pickle_file} {e}, kept as {kept}, started from zero", tpe="error")
         else:
             self.log_app.add(f"{pickle_file} not found, started from zero", tpe="error")
             self.var_save(selfie)

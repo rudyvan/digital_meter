@@ -2,9 +2,13 @@
 import asyncio
 import datetime
 import re
+import signal
+import sys
 
-import crcmod.predefined
-import serial_asyncio
+try:                                    # maintained fork of pyserial-asyncio, same interface
+    import serial_asyncio_fast as serial_asyncio
+except ImportError:                     # older installations
+    import serial_asyncio
 
 from rich.live import Live
 from rich.text import Text
@@ -13,68 +17,52 @@ from ..app import pi
 
 from .usage import Usage
 from .screens import Screens
+from .telegram import split_telegrams, telegram_crc_ok
 
 from ..config import obiscodes
 
 
 class InputChunkProtocol(asyncio.Protocol):
+    """ collects the bytes from the serial port and wakes the main loop when there is something to do """
 
-    p1line = bytearray()
+    def __init__(self):
+        self.buffer = bytearray()
+        self.data_event = asyncio.Event()
+        self.lost = None                # the reason, once the serial port is gone
 
     def connection_made(self, transport):
         self.transport = transport
 
     def connection_lost(self, exc):
-        self.transport.loop.stop()
+        self.lost = exc or ConnectionError("serial port closed")
+        self.data_event.set()
 
     def data_received(self, data):
-        # stop callbacks again immediately
-        InputChunkProtocol.p1line += data
-        self.pause_reading()
-
-    def pause_reading(self):
-        # This will stop the callbacks to data_received
-        self.transport.pause_reading()
-
-    def resume_reading(self):
-        # This will start the callbacks to data_received again with all data that has been received in the meantime.
-        self.transport.resume_reading()
+        self.buffer += data
+        self.data_event.set()
 
 
 class BusMeter(Screens, Usage):
     """ this is a class to read data from a digital meter connected to the P1 port """
 
+    serial_silence_s = 30       # report when the meter sends nothing for this long (it sends every second)
+    max_bad_telegrams = 30      # stop, and let the supervisor restart us, after this many bad telegrams in a row
+
     def __init__(self, serial_port):
         self.serial_port = serial_port
-        self.p1telegram = bytearray()
         self.obis_dict = {}
         self.bus = {}
+        self.bad_telegrams = 0
         super().__init__()
 
     async def serial_start(self):
         self.transport, self.protocol = await serial_asyncio.create_serial_connection(
-            asyncio.get_event_loop(), InputChunkProtocol, self.serial_port, baudrate=115200, xonxoff=1)
+            asyncio.get_running_loop(), InputChunkProtocol, self.serial_port, baudrate=115200, xonxoff=1)
 
 
     def serial_bye(self, msg):
         pi.log_app.add(msg, tpe="debug")
         self.transport.close()
-
-    def checkcrc(self, p1telegram):
-        # check CRC16 checksum of telegram and return False if not matching
-        # split telegram in contents and CRC16 checksum (format:contents!crc)
-        p1contents = ""
-        for match in re.compile(b'\r\n(?=!)').finditer(p1telegram):
-            p1contents = p1telegram[:match.end() + 1]
-            # CRC is in hex, so we need to make sure the format is correct
-            givencrc = hex(int(p1telegram[match.end() + 1:].decode('ascii').strip(), 16))
-        # calculate checksum of the contents
-        calccrc = hex(crcmod.predefined.mkPredefinedCrcFun('crc16')(p1contents))
-        # check if given and calculated match
-        if givencrc != calccrc:
-            pi.log_app.add(f"Error telegram checksum mismatch: {givencrc=}, {calccrc=}", tpe="error")
-            return False
-        return True
 
     def ts_obj(self, ts):
         # parse timestamp from telegram
@@ -200,64 +188,94 @@ class BusMeter(Screens, Usage):
                 return ret_val({"value": "??"}, Text(f"??{class_id=} {p1line=}", "bold magenta"))
 
 
+    def bad_telegram(self, msg, is_crash=False):
+        """ a telegram that cannot be used is dropped, the meter sends a new one every second.
+            Only when it keeps going wrong we stop, so that the supervisor restarts the application """
+        self.bad_telegrams += 1
+        # do not flood the log when every telegram is bad: the first ones, then one per minute
+        if self.bad_telegrams <= 3 or self.bad_telegrams % 60 == 0:
+            if is_crash:
+                pi.log_app.log_crash(f"{msg} ({self.bad_telegrams} in a row)")
+            else:
+                pi.log_app.add(f"{msg} ({self.bad_telegrams} in a row)", tpe="error")
+        if self.bad_telegrams >= self.max_bad_telegrams:
+            raise RuntimeError(f"{self.bad_telegrams} unusable telegrams in a row, last: {msg}")
+
+    async def process_telegram(self, telegram):
+        """ check, parse and book one telegram, return True when the screen has to be redrawn """
+        if not telegram_crc_ok(telegram):
+            self.bad_telegram("Error telegram checksum mismatch")
+            return False
+        try:
+            self.obis_dict = {}
+            self.p1_table = [self.parsetelegramline(line)
+                             for line in telegram.decode('ascii', errors='replace').split('\r\n') if line]
+            if self.update_usage():
+                if pi.socket_app:
+                    await pi.socket_app.send_ths()
+                self.update_layout(self.layout)
+            self.json_snapshot()
+        except Exception as e:
+            self.bad_telegram(f"Telegram dropped, could not be processed: {e!r}", is_crash=True)
+            return False
+        self.bad_telegrams = 0
+        return True
+
     async def main_loop(self):
+        """ returns the exit code of the application: 0 when stopped on request, 1 when stopped on a problem """
         # 1. get the event loop
         self.loop = asyncio.get_running_loop()
-        # 2. start the socket server and set the buffer
+        # 2. open the serial port
         await self.serial_start()
         # 3. start the socket server
         if pi.socket_app:
             await pi.socket_app.server_start(self)
-        # 4. set the last live refresh time
-        last_live, refresh_s = None, 3
+        exit_code = 0
+        # 4. a normal stop (systemctl stop, kill, closing the tmux pane) ends the loop below and saves the state
+        for sig in (signal.SIGTERM, signal.SIGHUP):
+            try:
+                self.loop.add_signal_handler(sig, asyncio.current_task().cancel)
+            except (NotImplementedError, RuntimeError):     # not available on this platform or not the main thread
+                pass
         # 5. start the main loop with the live screens
         with Live(self.layout, console=pi.console, auto_refresh=False) as live:
+            silent_s = 0
             while True:
-                self.togather = []
                 try:
-                    # read input from serial port
-                    self.protocol.resume_reading()
-                    p1line = InputChunkProtocol.p1line
-                    # read line by line, but cut between / and the ! + CRC16 checksum in the last line
-                    # if P1 telegram starts with /, a new telegram is started
-                    if "/" in InputChunkProtocol.p1line.decode('ascii'):  # "Found beginning of P1 telegram, cut off previous data"
-                        p1line = p1line[p1line.find(b"/"):]
-                        self.p1telegram = bytearray()
-                    # catch up with the newlines
-                    done_gram = False
-                    while b'\r\n' in p1line:
-                        line, _, p1line = p1line.partition(b'\r\n')
-                        InputChunkProtocol.p1line = p1line
-                        self.p1telegram.extend(line+b'\r\n')
-                        # P1 telegram ends with ! + CRC16 checksum
-                        if done_gram := ("!" in line.decode('ascii')):
-                            break
-                    if done_gram:
-                        if self.checkcrc(self.p1telegram):  # "Checksum correct"
-                            # make the table
-                            self.obis_dict = {}
-                            self.p1_table = [self.parsetelegramline(line.decode('ascii'))
-                                             for line in self.p1telegram.split(b'\r\n') if line]
-                            if self.update_usage():
-                                if pi.socket_app:
-                                    await pi.socket_app.send_ths()
-                                self.update_layout(self.layout)
-                            if not last_live or (datetime.datetime.now() - last_live).total_seconds() > refresh_s:
-                                self.togather.append(self.loop.run_in_executor(None, live.refresh))
-                                last_live = datetime.datetime.now()
-                            self.json_file(self.data, "data.json")
-                    # make the async magic happen, but add sleep to avoid 100% cpu
-                    self.togather.append(asyncio.sleep(0))
-                    await asyncio.gather(*self.togather, return_exceptions=True)
-                    live.update(self.layout, refresh=True)
+                    # sleep until the serial port has delivered something, no polling
+                    try:
+                        await asyncio.wait_for(self.protocol.data_event.wait(), timeout=self.serial_silence_s)
+                    except asyncio.TimeoutError:
+                        silent_s += self.serial_silence_s
+                        # say it at the start of the silence, then every 10 minutes
+                        if silent_s <= 2 * self.serial_silence_s or silent_s % 600 < self.serial_silence_s:
+                            pi.log_app.add(f"No data from the P1 port for {silent_s} seconds", tpe="error")
+                        continue
+                    silent_s = 0
+                    self.protocol.data_event.clear()
+                    if self.protocol.lost:
+                        raise ConnectionError(f"serial port {self.serial_port} lost: {self.protocol.lost}")
+                    # take all complete telegrams out of the buffer, keep the unfinished rest for the next round
+                    telegrams, rest = split_telegrams(self.protocol.buffer)
+                    self.protocol.buffer = bytearray(rest)
+                    redraw = False
+                    for telegram in telegrams:
+                        redraw = await self.process_telegram(telegram) or redraw
+                    if redraw:
+                        live.update(self.layout, refresh=True)
                 except (asyncio.CancelledError, KeyboardInterrupt) as error:
+                    self.save_state(force=True)
                     self.serial_bye(f"{error}")
                     break
                 except Exception as e:
                     pi.console.print_exception(extra_lines=10, show_locals=True, width=200, word_wrap=True)
+                    pi.log_app.add(f"Digital meter stops: {e!r}", tpe="error")
+                    self.save_state(force=True)
                     self.serial_bye(f"Something went wrong...{e}")
                     pi.tmux.close_sessions()
+                    exit_code = 1
                     break
+        return exit_code
 
     def run(self, ths_map):
         self.ths_map = ths_map
@@ -269,4 +287,5 @@ class BusMeter(Screens, Usage):
         # 3. restore the data from pickle file if present
         pi.pickle_app.var_restore(self)
         self.set_pointers()
-        asyncio.run(self.main_loop())
+        # 4. a non-zero exit code tells the supervisor (systemd or the run loop) that this was not a normal stop
+        sys.exit(asyncio.run(self.main_loop()))

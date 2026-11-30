@@ -1,7 +1,6 @@
-aiohttp==3.13.3
-crcmod==1.7
-libtmux==0.53.0
+aiohttp==3.14.5
+libtmux==0.70.0
 pyserial==3.5
-pyserial-asyncio==0.6
-rich==14.2.0
-websockets==16.0
+pyserial-asyncio-fast==0.16
+rich==15.0.0
+websockets==17.4

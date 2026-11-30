@@ -2,6 +2,8 @@
 
 import datetime
 import json
+import os
+import time
 from ..app import pi
 from ..config import usage_columns, usage_rows, day_peak_columns
 
@@ -21,26 +23,27 @@ class Usage:
         return self._zero_cumul
 
     def get_delta_cumul(self, new_cumul, old_cumul):
-        """ calculate the difference between 2 cumuls, but consider that the meter values can flip over,
-            f.e. when the meter goes from 9999 to 0, the difference is 1, not -9999"""
+        """ calculate the difference between 2 cumuls, one value per row of usage_rows.
+            - the meter values can flip over, f.e. when the meter goes from 9999 to 0, the difference is 1, not -9999
+            - every money row is the volume used since the previous reading times the rate of today.
+              It is never the difference of "whole meter reading x rate": that makes the totals jump with
+              meter reading x rate change each time rates.json is edited """
         # the counter flipped over if new < old
         get_diff_meter_flips = lambda old, new: 10**(len(str(abs(old)).partition(".")[0])) + new - old if abs(new) < abs(old) else new - old
-        delta_cumul = []
-        for x, r in enumerate(usage_rows):
-            match r:
-                case "+Day" | "-Day" | "+Night" | "-Night":
-                    delta_cumul.append(get_diff_meter_flips(old_cumul[x], new_cumul[x]))
-                case "+€ Day":
-                    delta_cumul.append(get_diff_meter_flips(old_cumul[0], new_cumul[0])*self.e_rate["+"]["Day"])
-                case "-€ Day":
-                    delta_cumul.append(get_diff_meter_flips(old_cumul[1], new_cumul[1])*self.e_rate["-"]["Day"])
-                case "+€ Night":
-                    delta_cumul.append(get_diff_meter_flips(old_cumul[2], new_cumul[2])*self.e_rate["+"]["Night"])
-                case "-€ Night":
-                    delta_cumul.append(get_diff_meter_flips(old_cumul[3], new_cumul[3])*self.e_rate["-"]["Night"])
-                case _:
-                    delta_cumul.append(new_cumul[x] - old_cumul[x])
-        return delta_cumul
+        row = usage_rows.index
+        diff = lambda r: new_cumul[row(r)] - old_cumul[row(r)]
+        delta = {r: get_diff_meter_flips(old_cumul[row(r)], new_cumul[row(r)]) for r in ["+Day", "-Day", "+Night", "-Night"]}
+        delta["Σ kWh"] = delta["+Day"] - delta["-Day"] + delta["+Night"] - delta["-Night"]
+        delta["+€ Day"] = delta["+Day"] * self.e_rate["+"]["Day"]
+        delta["-€ Day"] = delta["-Day"] * self.e_rate["-"]["Day"]
+        delta["+€ Night"] = delta["+Night"] * self.e_rate["+"]["Night"]
+        delta["-€ Night"] = delta["-Night"] * self.e_rate["-"]["Night"]
+        delta["Σ € kWh"] = delta["+€ Day"] - delta["-€ Day"] + delta["+€ Night"] - delta["-€ Night"]
+        delta["m3 Gas"] = diff("m3 Gas")
+        delta["Σ € Gas"] = delta["m3 Gas"] * self.g_rate
+        delta["m3 Water"] = diff("m3 Water")
+        delta["Σ € Water"] = delta["m3 Water"] * self.w_rate
+        return [delta[r] for r in usage_rows]
 
     def set_data(self):
         # make a default data structure, read actual from pickle if any, else start from this
@@ -77,10 +80,40 @@ class Usage:
         encode_JSON = lambda x: self.ts_str(x) if isinstance(x, datetime.datetime) else repr(x)
         return json.dumps(dct, indent=4, sort_keys=True, default=encode_JSON)
 
-    def json_file(self, dct, file_n):
-        """ dump the data in json format in history_dir/file_n"""
-        with open(f"{pi.log_app.prefix_history}{file_n}", "w") as f:
+    def json_file(self, dct, file_path):
+        """ dump the data in json format in file_path.
+            Written to a temporary file first, so a power cut never leaves half a file behind """
+        with open(f"{file_path}.tmp", "w") as f:
             f.write(self.json_it(dct))
+        os.replace(f"{file_path}.tmp", file_path)
+
+    def json_history(self):
+        """ the data of the day that just ended, kept in history_dir under the date of that day """
+        self.json_file(self.data, f"{pi.log_app.prefix_history}data.json")
+
+    # The meter sends a telegram every second. Writing the state files at that pace wears out the SD card, so they
+    # are written once per save_every_s, and directly at the moments that matter (new day, new day peak, stop).
+    # Nothing is lost by this: the state holds the meter totals of the last saved reading, so after a restart
+    # the first difference simply covers the time in between.
+    save_every_s = 60
+
+    def _is_due(self, what, force):
+        now = time.monotonic()
+        if force or now - getattr(self, f"_last_{what}", -self.save_every_s) >= self.save_every_s:
+            setattr(self, f"_last_{what}", now)
+            return True
+        return False
+
+    def save_state(self, force=False):
+        """ save the state (self.data) to the pickle file, see save_every_s """
+        if hasattr(self, "data") and self._is_due("save_state", force):
+            pi.pickle_app.var_save(self)
+
+    def json_snapshot(self, force=False):
+        """ write data.json, the readable copy of the current state, next to the application, see save_every_s.
+            It used to be written over the history file of the day before, all day long """
+        if hasattr(self, "data") and self._is_due("json_snapshot", force):
+            self.json_file(self.data, "data.json")
 
     def update_quarter_peak(self):
         self.clock_todo = 15*60  # seconds in a quarter
@@ -102,7 +135,7 @@ class Usage:
                 # add nty new peak for the day
                 self.day_peak["Today"] = [self.peak_forecast, self.cur_time-datetime.timedelta(seconds=self.clock_done)]
                 pi.log_app.add(f"New Day Peak - {self.day_peak['Today']=}")
-                pi.pickle_app.var_save(self)
+                self.save_state(force=True)
         # beware, when producing energy, the quarter_peak is ZERO
         self.peak_gap = self.month_peak['value']-self.peak_forecast
         self.peak_gap_style = "green" if self.peak_gap > 0 else "red"
@@ -127,7 +160,7 @@ class Usage:
             pi.log_app.add(f"{period} Ended --> {self.sum_utilities[usage_columns.index(period)]} Σ € Utilities\n{str_period}")
             self.usage[period] = self.zero_cumul[:]
         def end_of_day():
-            self.json_file(self.data, "data.json")
+            self.json_history()
             # move the usage and day_peak one day back
             for old, prev in [("Day-3", "Day-2"), ("Day-2", "Day-1"), ("Day-1", "Today")]:
                 if prev in self.usage:
@@ -157,6 +190,7 @@ class Usage:
              get_v("gas_meter"), get_v("gas_meter") * self.g_rate,
              get_v("water_meter"), get_v("water_meter") * self.w_rate]
         # 4. when have prev_time, a previous total exists and the difference is 'added', else add zero and set prev_time
+        new_day = False
         if "cumul" in self.data:
             self.prev_cumul = self.data["cumul"]
             self.prev_time = self.data["cur_time"]
@@ -164,6 +198,7 @@ class Usage:
             self.delta_cumul = self.get_delta_cumul(self.now_cumul, self.prev_cumul)
             if self.prev_time.day != self.cur_time.day:
                 # a new day has started, push the last data as json file
+                new_day = True
                 end_of_day()
                 # check if a new week, month or year has started
                 if self.prev_time.weekday() == 6:
@@ -196,7 +231,7 @@ class Usage:
         #     self.data["usage"]["Year"][9]=269.88+0.01+156.99
         self.data["prev_quarter_peak"], self.data["quarter_peak"] = self.data["quarter_peak"], self.quarter_peak
         self.sum_utilities
-        pi.pickle_app.var_save(self)
+        self.save_state(force=new_day)
         # 7. make special notification when producing energy, but make a dead band of 1 kW to avoid flooding messages
         if self.producing and self.kW_plus > 0.5:
             self.producing = False
