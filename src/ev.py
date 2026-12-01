@@ -17,7 +17,7 @@ from .settings import cable_info, cars, charge_info, socket_info, tell_things
 from .app.my_socket import SocketApp
 from .ev_app.cables import get_json, load_cables
 from .ev_app.controller import plan
-from .ev_app.wishes import follow, load, new_wish, save, to_tell
+from .ev_app.wishes import Wishes
 
 install(width=180, extra_lines=10, show_locals=False)
 
@@ -61,7 +61,7 @@ class NoLog:
 
 async def tell(home, told, wishes):
     """ send what changed to the home control system, the same way the meter application sends its values """
-    for thing, value in to_tell(wishes, cars, charge_info, tell_things).items():
+    for thing, value in wishes.to_tell().items():
         if told.get(thing) != value:
             told[thing] = value
             await home.send_ws([{"type": "th", "cmd": "set", "th": thing, "val": value}], socket_info["ws_ip"])
@@ -76,15 +76,15 @@ async def status(request):
 
 
 async def wish(request):
-    """ the entry of the page for one cable: {"cable": key, "clear": true} or what new_wish takes """
+    """ the entry of the page for one cable: {"cable": key, "clear": true} or what Wishes.new takes """
     app, entry = request.app, await request.json()
     reading = app["readings"].get(entry["cable"])
     if not reading or not reading["plugged"]:
         return web.json_response({"error": "plug the car in first"}, status=409)
-    app["wishes"][entry["cable"]] = new_wish(reading["session_kwh"],
-                                             {"car": reading["car"]} if entry.get("clear") else entry,
-                                             cars, charge_info, datetime.datetime.now())
-    save(app["wishes"])
+    wishes = app["wishes"]
+    wishes[entry["cable"]] = wishes.new(reading["session_kwh"], {"car": reading["car"]} if entry.get("clear") else entry,
+                                        datetime.datetime.now())
+    wishes.save()
     app["poke"].set()       # do not wait for the next round to show the result
     return web.json_response({})
 
@@ -92,7 +92,8 @@ async def wish(request):
 async def main():
     cables = load_cables(cable_info)
     meter_url = f"http://{SocketApp(socket_info, None).my_ip}:{socket_info['server_port']}/meter"
-    wishes = load()     # per cable what was asked on the entry page
+    wishes = Wishes(cars, charge_info, tell_things)     # per cable what was asked on the entry page
+    wishes.load()
     home, told = SocketApp(socket_info, NoLog()), {}
     app = web.Application()
     app.update(wishes=wishes, readings={}, status={}, events=[], poke=asyncio.Event())
@@ -111,9 +112,9 @@ async def main():
                 readings = {cable.key: None if isinstance(answer, Exception) else answer | {"max_amps": cable.max_amps, "car": cable.car}
                             for cable, answer in zip(cables, answers)}
                 now = datetime.datetime.now()
-                if events := follow(wishes, readings, now, cars):
+                if events := wishes.follow(readings, now):
                     app["events"] = (app["events"] + [f"{now:%a %H:%M} {event}" for event in events])[-5:]
-                    save(wishes)
+                    wishes.save()
                 await tell(home, told, wishes)
                 todo = plan(meter, readings, wishes, now, charge_info)
                 problem = ""
