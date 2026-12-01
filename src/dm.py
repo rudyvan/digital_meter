@@ -5,9 +5,9 @@
 
 import rich.traceback
 
-from config import serial_port, socket_info, ths_map
+from .settings import serial_port, socket_info, ths_map
 
-from src import BusMeter, pi
+from . import BusMeter, pi
 
 rich.traceback.install(width=180, extra_lines=10, show_locals=True)
 

@@ -2,7 +2,7 @@
 
 Digital Meter Application for Belgian e-Meters.
 
-Is a standalone application that reads the digital meter and calculates the cost of electricity, gas and water based on the rates in the file `rates.json`.
+Is a standalone application that reads the digital meter and calculates the cost of electricity, gas and water based on the rates in the file `src/rates.json`.
 
 2 satellite applications are included:
 - an electrical vehicle management application
@@ -45,7 +45,7 @@ Should the cable be connected to another port, you can find the port by running 
 ls /dev/ttyUSB*
 ```
 
-Should you need to change it, edit the file `config.py` in the root of the project.
+Should you need to change it, edit the file `src/settings.py`.
 
 Is the cable too short, you must use a shielded USB extension cable as speed is a fast 100k baud.
 
@@ -93,7 +93,7 @@ This is different from the NRGKick app or other energy management solutions that
 Maybe half is consumed by the house and therefore only the other half is available to charge the vehicle.
 
 Trips are retrieved from the Google Calendar API, and the car is charged to the required level before the trip.
-Car use in the calendar is indicated by the word @car_x@ in the title of the event with car_x the name of the car in the config.py file.
+Car use in the calendar is indicated by the word @car_x@ in the title of the event with car_x the name of the car in the settings file.
 
 One of the issues however is that the charging station does not have any information on the car in terms of battery level or required charge.
 
@@ -260,7 +260,7 @@ The application is kept running by `scripts/run_forever.sh`: when it stops on a 
 
 ## Your own settings
 
-`config.py` holds the settings. Put the ones of your installation (addresses, serial numbers) in a file `config_local.py` next to it: every name defined there replaces the one in `config.py`, and the file is not sent to git. For example:
+`src/settings.py` holds the settings. Put the ones of your installation (addresses, serial numbers) in a file `settings_local.py` next to it: every name defined there replaces the one in `settings.py`, and the file is not sent to git. For example:
 
 ```python
 serial_port = '/dev/ttyUSB1'
@@ -353,7 +353,7 @@ To run the application manually, without the service, stop the service and start
 
 ```bash
 sudo systemctl stop digital-meter
-.venv/bin/python dm.py
+.venv/bin/python -m src.dm
 ```
 
 ## Tests
@@ -376,7 +376,7 @@ or attach to another tmux pane as explained before.
 ## Customisation
 
 The rates used in the application are example the rates for a Belgian utility provider. 
-To change the rates, edit the file `rates.json` in the root of the project. 
+To change the rates, edit the file `src/rates.json`. 
 The file contains the rates for the different periods of the day for electricity, gas and water.
 
 
@@ -398,9 +398,9 @@ One can install a socket client on another machine to receive / test the respons
 
 Configure a remote machine to receive the data by installing the websockets package, and making sure the ip address and port are correcty specified in socket_info.
 
-In the current application, the socket_info is specified in the config.py file in the root of the project and the programming is bespoke in my_socket.py.
+In the current application, the socket_info is specified in `src/settings.py` and the programming is bespoke in my_socket.py.
 
-Make the socket_info empty in config.py to disable the socket server and client.
+Make the socket_info empty in `src/settings.py` to disable the socket server and client.
 
 ```bash
 python -m websockets  ws://PI-DM:8080/ws

@@ -95,5 +95,5 @@ cat <<TXT
 Start now:        sudo systemctl start $SERVICE_NAME      (stops/starts the tmux sessions)
 Look at it:       tmux a -t dm        and        tmux a -t log
 Later updates:    ./scripts/update.sh
-Own settings:     put them in config_local.py, see the end of config.py
+Own settings:     put them in src/settings_local.py, see the end of src/settings.py
 TXT

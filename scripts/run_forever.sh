@@ -1,9 +1,9 @@
 #!/bin/bash
-# Keeps one script of the application running inside its tmux pane:  run_forever.sh dm.py
+# Keeps one script of the application running inside its tmux pane:  run_forever.sh src.dm
 # A script that stops is started again; one that keeps failing right away is retried less and less often.
 
 source "$(dirname "${BASH_SOURCE[0]}")/common.sh"
-[ -n "${1:-}" ] || die "missing <script.py>"
+[ -n "${1:-}" ] || die "missing <python module>"
 cd "$APP_DIR" || exit 1
 PYTHON="$VENV_DIR/bin/python"
 [ -x "$PYTHON" ] || PYTHON="python3"
@@ -11,7 +11,7 @@ PYTHON="$VENV_DIR/bin/python"
 delay=15
 while true; do
     started=$(date +%s)
-    "$PYTHON" -u "$1"
+    "$PYTHON" -u -m "$1"
     code=$?
     ran=$(( $(date +%s) - started ))
     if [ "$code" -eq 0 ]; then

@@ -21,7 +21,7 @@ case "${1:-}" in
         for entry in $SESSIONS; do
             tmux_cmd kill-session -t "=${entry%%:*}" 2>/dev/null && echo "session ${entry%%:*} stopped"
         done
-        tmux_cmd kill-session -t "=log" 2>/dev/null     # the log session is created by dm.py itself
+        tmux_cmd kill-session -t "=log" 2>/dev/null     # the log session is created by the dm application itself
         exit 0
         ;;
     status)

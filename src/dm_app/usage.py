@@ -60,7 +60,7 @@ class Usage:
     @property
     def rates_dct(self):
         if not hasattr(self, "_rates_dct"):
-            self._rates_dct = json.loads(open("rates.json").read())
+            self._rates_dct = json.loads(open(os.path.join(os.path.dirname(__file__), "..", "rates.json")).read())
         return self._rates_dct
 
     def set_pointers(self):

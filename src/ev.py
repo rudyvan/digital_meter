@@ -8,8 +8,8 @@ from rich.live import Live
 from rich.table import Table
 from rich.traceback import install
 
-from config import cable_info
-from src.ev_app.cables import load_cables
+from .settings import cable_info
+from .ev_app.cables import load_cables
 
 install(width=180, extra_lines=10, show_locals=False)
 

@@ -8,7 +8,7 @@ history/
 
 # settings and credentials of this installation
 .secrets.json
-config_local.py
+src/settings_local.py
 
 # python
 __pycache__/

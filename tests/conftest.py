@@ -1,7 +1,5 @@
 """Shared test helpers: a P1 telegram builder and a BusMeter that runs without serial port, tmux or network."""
 import io
-import shutil
-from pathlib import Path
 
 import pytest
 from rich.console import Console
@@ -11,7 +9,6 @@ from src.app.pickleit import PickleIt
 from src.dm_app.bus_meter import BusMeter
 from src.dm_app.telegram import crc16
 
-REPO = Path(__file__).resolve().parent.parent
 
 
 def make_telegram(day_plus=123.456, night_plus=234.567, day_min=10.0, night_min=20.0, gas=1234.567,
@@ -77,7 +74,6 @@ class LogStub:
 def meter(tmp_path, monkeypatch):
     """a BusMeter ready to process telegrams, writing its files in a temporary folder"""
     monkeypatch.chdir(tmp_path)
-    shutil.copy(REPO / "rates.json", tmp_path / "rates.json")
     (tmp_path / "history").mkdir()
     log = LogStub(tmp_path / "history")
     monkeypatch.setattr(pi, "log_app", log, raising=False)

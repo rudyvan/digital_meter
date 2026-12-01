@@ -7,8 +7,8 @@ VENV_DIR="$APP_DIR/.venv"
 # the python version to run on, "3.14" means the newest 3.14.x
 PY_VERSION="${PY_VERSION:-$(cat "$APP_DIR/.python-version" 2>/dev/null || echo 3.14)}"
 
-# tmux sessions to run, as "session:script". The ev session is added once the charge controller exists.
-SESSIONS="dm:dm.py"
+# tmux sessions to run, as "session:python module". The ev session is added once the charge controller exists.
+SESSIONS="dm:src.dm"
 
 # uv installs itself in ~/.local/bin, which is not on the PATH of cron or systemd
 export PATH="$HOME/.local/bin:$PATH"
