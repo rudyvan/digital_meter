@@ -82,14 +82,12 @@ class SocketApp:
         self.log_app.add(f"Websocket Server: rcv from {ip}: {data}", tpe="debug")
         all_keys = ["type", "cmd", "th", "val"]
         data_dct = json.loads(data)
-        # intercept special cases of domestic_water^purchased_water, as the digital_meter does not registrate water from
-        # pidpa, with own water meter registering consumption, pidpa consumption is derived
-        # other case gas^purchased_gas^cooking and heating is similar, see PI-Energy for more information
+        # domestic_water^purchased_water is the own water meter of the house, the backup meter on PI-Energy.
+        # The water of this application is the meter of the water company in the telegram (domestic_water^pidpa),
+        # so the value is not taken over. A set is still answered as long as PI-Energy sends it.
+        # gas^purchased_gas^cooking and heating are sub meters of gas, see PI-Energy for more information
         if "domestic_water^purchased_water" in data:
-            water = data_dct.get("val", 0) / 1000.0  # convert from liters to m3
-            self.DM_selfie.water_meter = {"value": water, "unit": "m3", "time": datetime.datetime.now()}
-            self.DM_selfie.meters["Water"] = self.DM_selfie.water_meter.copy()
-            if data_dct["cmd"] in ["reply", "cum"]:  # bye if reply to our initial ask
+            if data_dct["cmd"] in ["reply", "cum"]:
                 return
             return await reply_cmd()
         elif "gas^purchased_gas^cooking" in data:
@@ -136,13 +134,6 @@ class SocketApp:
             await self.send_ws(data_dct, self.socket_info["ws_ip"])
             self._last_send = now
 
-    async def request_th(self, th):
-        """ ask for the things value
-            below code is propriety and should be adapted to your specific needs in communicating obdis values to
-            external websocket servers
-        """
-        await self.send_ws({"type": "th", "cmd": "ask", "th": th, "val": 0.0}, self.socket_info["ws_ip"])
-
     @property
     def my_ip(self):  # return my ip address
         try:
@@ -163,7 +154,6 @@ class SocketApp:
         await runner.setup()
         site = web.TCPSite(runner, host=self.my_ip, port=self.socket_info["server_port"])
         await site.start()
-        await self.request_th("domestic_water^purchased_water")
 
     async def meter_handler(self, request):
         """the live values the charge controller (the ev session on this machine) works with"""
