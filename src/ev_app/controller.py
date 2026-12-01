@@ -36,6 +36,7 @@ class ChargeController(Page):
 
     min_amps = 6        # the least a car accepts
     round_s = 5         # how often the cables are read and set
+    silence_s = 60      # a meter that is silent for less than this (a restart) changes nothing on the cables
     columns = {"state": "State", "paused": "Paused", "amps_set": "Set A", "kw": "kW", "session_kwh": "Session kWh"}
 
     def __init__(self, cable_info, charge_info, cars, tell_things, socket_info):
@@ -45,6 +46,7 @@ class ChargeController(Page):
         self.home, self.told = SocketApp(socket_info, NoLog()), {}
         self.meter_url = f"http://{self.home.my_ip}:{socket_info.get('server_port')}/meter"
         self.readings, self.status, self.events, self.why = {}, {}, [], {}
+        self.heard = datetime.datetime.now()    # when the meter gave values last
         self.poke = asyncio.Event()     # set by the page, so that an entry shows without waiting for the next round
 
     @staticmethod
@@ -192,7 +194,9 @@ class ChargeController(Page):
                             self.why[key] = want["why"]
                             log.info(f"{key}: {want['why']}" + (f", {want['amps']} A" if want["amps"] else ""))
                     problem = ""
-                    if self.info["control"]:
+                    self.heard = now if meter else self.heard
+                    restart = not meter and (now - self.heard).total_seconds() < self.silence_s     # a short silence
+                    if self.info["control"] and not restart:
                         try:
                             await self.apply(session, readings, todo)
                         except Exception as error:      # a cable that does not answer now is tried again next round

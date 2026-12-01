@@ -83,6 +83,7 @@ It asks the digital meter application for the house power and the month peak, an
 - A car waits for the night rate, unless "Start now" is chosen on the entry page. The meter tells which rate counts, so weekends and holidays follow by themselves.
   Without an end time the car charges in the night rate only. With an end time it charges from the start of the night rate until it is ready,
   and it starts earlier when waiting longer would make it late.
+- Without values from the meter a car charges at the minimum. A silence shorter than a minute, as at a restart, changes nothing on the cables.
 - A cable never gives more than the car takes, and all cables together never more than the supply.
 - When the amount that was asked is charged, the cable is paused. A car that stops by itself, because its own charge target is reached, is noticed and shown.
 
