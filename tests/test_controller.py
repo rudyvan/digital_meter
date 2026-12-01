@@ -25,19 +25,19 @@ def test_stays_under_the_month_peak():
     assert plan(meter(2.0 + kw(8)), {"a": cable(charging_at=8, measured=False)}, {}, NOW, INFO)["a"]["amps"] == 8
 
 
-def test_a_toaster_pauses_the_cable_when_less_than_6_ampere_is_left():
-    result = plan(meter(4.0), {"a": cable()}, {}, NOW, INFO)["a"]
-    assert (result["amps"], result["why"]) == (0, "no room under the peak")
+def test_a_car_always_gets_the_minimum_of_6_ampere():
+    result = plan(meter(4.0), {"a": cable()}, {}, NOW, INFO)["a"]           # 3.7 kW is left, 6 A needs 4.1 kW
+    assert (result["amps"], result["why"]) == (6, "the minimum, over the peak")
 
 
 def test_low_month_peak_at_the_start_of_a_month_uses_the_floor():
-    assert plan(meter(0.5, month_peak_kw=1.0), {"a": cable()}, {}, NOW, INFO)["a"]["amps"] == 0
+    assert plan(meter(0.5, month_peak_kw=1.0), {"a": cable()}, {}, NOW, INFO)["a"]["amps"] == 6
     assert plan(meter(0.5, month_peak_kw=1.0), {"a": cable()}, {}, NOW, INFO | {"peak_floor_kw": 6.0})["a"]["amps"] == 7
 
 
 def test_end_time_goes_before_the_peak():
     wishes = {"a": {"kwh_todo": 40.0, "end": NOW + datetime.timedelta(hours=4)}}
-    result = plan(meter(4.0), {"a": cable()}, wishes, NOW, INFO)["a"]       # under the peak it would be paused
+    result = plan(meter(4.0), {"a": cable()}, wishes, NOW, INFO)["a"]       # under the peak it would be 6 A
     assert (result["amps"], result["why"]) == (16, "end time goes first")   # 40 kWh x 1.1 in 4 h = 11 kW = 16 A
     assert result["ready"] == NOW + datetime.timedelta(hours=40 / kw(16) * 1.1)
     # with enough room under the peak the car simply gets more and is ready earlier
@@ -59,10 +59,12 @@ def test_two_cables_share_the_room_and_the_supply():
     full = {key: {"kwh_todo": None, "end": NOW} for key in two}             # both as fast as possible
     result = plan(meter(1.0), two, full, NOW, INFO)
     assert (result["nrg"]["amps"], result["shelly"]["amps"]) == (32, 0)     # the supply is 32 A
+    assert result["shelly"]["why"] == "the other cable uses the supply"
 
 
 def test_no_meter_values_and_cables_that_are_not_there():
     readings = {"a": cable(), "b": None, "c": cable(plugged=False)}
     result = plan(None, readings, {}, NOW, INFO)
-    assert [result[key]["why"] for key in "abc"] == ["no values from the meter", "no answer", "not plugged in"]
+    assert [result[key]["why"] for key in "abc"] == ["the minimum, no values from the meter", "no answer", "not plugged in"]
+    assert result["a"]["amps"] == 6
     assert plan(None, readings, {"a": {"kwh_todo": None, "end": NOW}}, NOW, INFO)["a"]["amps"] == 32

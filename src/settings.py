@@ -26,7 +26,7 @@ cable_info = {
 charge_info = {
     "control": False,        # False: only show what would be set, True: set current and pause on the cables
     "supply_amps": 32,       # what all cables together may take
-    "peak_floor_kw": 2.5,    # charging may always fill up to this, also when the month peak is still lower
+    "peak_floor_kw": 2.5,    # the month peak counts from this level, so charging may fill up to it
     "margin_kw": 0.3,        # stay this much under the month peak
     "contingency": 1.1,      # durations are shown, and end times planned, this much longer
 }

@@ -1,13 +1,14 @@
 """The charge controller: how many ampere each cable gets.
 
-Rule: the house, cables included, stays under the quarter-hour peak of the month. A cable with an end time gets
-what it needs to be ready at that time, also when that goes over the peak.
+Rule: a car that is plugged in always gets the minimum of 6 A, and more as long as the house, cables included,
+stays under the quarter-hour peak of the month. A cable with an end time gets what it needs to be ready at that
+time, also when that goes over the peak.
 All cables are taken as 3 phases of 230 V, a car that uses fewer phases simply takes less than it is given."""
 
 import datetime
 import math
 
-MIN_AMPS = 6            # the least a car accepts, below that a cable is paused
+MIN_AMPS = 6            # the least a car accepts
 
 
 def kw(amps):
@@ -44,17 +45,22 @@ def plan(meter, readings, wishes, now, info):
                        for r in readings.values() if r)
         limit = max(meter["month_peak_kw"], info["peak_floor_kw"]) - info["margin_kw"]
         room = max(0.0, amps(limit - (meter["kw"] - cable_kw)))
-    # 3. divide: first what the end times need, then the room under the peak in equal parts
+    # 3. divide: first what the end times need, then the room under the peak in equal parts, never less than 6 A
     left = info["supply_amps"]
     for key in cables:
         share = math.floor(max(room - sum(need.values()), 0) / len(cables))
-        give = min(need.get(key, 0) + share, readings[key]["max_amps"], left)
+        give = min(max(need.get(key, 0) + share, MIN_AMPS), readings[key]["max_amps"], left)
         if give < MIN_AMPS:
-            result[key]["why"] = "no room under the peak" if meter else "no values from the meter"
+            result[key]["why"] = "the other cable uses the supply"
             continue
         left -= give
-        over = give > math.floor(room / len(cables))
-        result[key].update(amps=give, kw=kw(give), why="end time goes first" if over else "under the peak")
+        if give <= math.floor(room / len(cables)):
+            why = "under the peak"
+        elif key in need:
+            why = "end time goes first"
+        else:
+            why = "the minimum, over the peak" if meter else "the minimum, no values from the meter"
+        result[key].update(amps=give, kw=kw(give), why=why)
         todo = wishes.get(key, {}).get("kwh_todo")
         if todo is not None:
             hours = todo / kw(give) * info["contingency"]
