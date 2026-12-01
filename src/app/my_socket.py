@@ -158,12 +158,21 @@ class SocketApp:
         self.DM_selfie = DM_selfie
         if not self.socket_info or not all(self.socket_info.get(k, False) for k in ["server_port", "remote_ips"]):
             return self.log_app.add("Web socket server not started, ?server port, ?remote ips in socket_info", tpe="error")
-        app.add_routes([web.get('/ws', self.websocket_handler)])
+        app.add_routes([web.get('/ws', self.websocket_handler), web.get('/meter', self.meter_handler)])
         runner = web.AppRunner(app)
         await runner.setup()
         site = web.TCPSite(runner, host=self.my_ip, port=self.socket_info["server_port"])
         await site.start()
         await self.request_th("domestic_water^purchased_water")
+
+    async def meter_handler(self, request):
+        """the live values the charge controller (the ev session on this machine) works with"""
+        dm = self.DM_selfie
+        if request.remote != self.my_ip or not hasattr(dm, "month_peak") or \
+                abs((datetime.datetime.now() - dm.cur_time).total_seconds()) > 60:      # no recent telegram
+            return web.Response(status=503)
+        return web.json_response({"time": dm.ts_str(dm.cur_time), "kw": dm.kW_plus - dm.kW_min,
+                                  "quarter_kw": dm.quarter_peak, "month_peak_kw": dm.month_peak["value"]})
 
     async def websocket_handler(self, request):
         """aiohttp websocket request handler"""

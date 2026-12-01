@@ -1,0 +1,68 @@
+"""how the charge controller divides the power"""
+import datetime
+
+from src.ev_app.controller import plan, kw
+
+INFO = {"supply_amps": 32, "peak_floor_kw": 2.5, "margin_kw": 0.3, "contingency": 1.1}
+NOW = datetime.datetime(2026, 12, 1, 22, 0)
+
+
+def cable(max_amps=32, charging_at=0, measured=True, plugged=True):
+    return {"plugged": plugged, "charging": charging_at > 0, "amps_set": charging_at or 10, "max_amps": max_amps,
+            "kw": kw(charging_at) if measured else None}
+
+
+def meter(house_kw, month_peak_kw=8.0):
+    return {"kw": house_kw, "month_peak_kw": month_peak_kw}
+
+
+def test_stays_under_the_month_peak():
+    # 8 kW peak, 0.3 margin, house takes 2 kW: 5.7 kW is left, that is 8 A
+    assert plan(meter(2.0), {"a": cable()}, {}, NOW, INFO)["a"]["amps"] == 8
+    # the car charges at 8 A already (the meter shows house + car): nothing changes
+    assert plan(meter(2.0 + kw(8)), {"a": cable(charging_at=8)}, {}, NOW, INFO)["a"]["amps"] == 8
+    # the same for a cable that does not measure its power
+    assert plan(meter(2.0 + kw(8)), {"a": cable(charging_at=8, measured=False)}, {}, NOW, INFO)["a"]["amps"] == 8
+
+
+def test_a_toaster_pauses_the_cable_when_less_than_6_ampere_is_left():
+    result = plan(meter(4.0), {"a": cable()}, {}, NOW, INFO)["a"]
+    assert (result["amps"], result["why"]) == (0, "no room under the peak")
+
+
+def test_low_month_peak_at_the_start_of_a_month_uses_the_floor():
+    assert plan(meter(0.5, month_peak_kw=1.0), {"a": cable()}, {}, NOW, INFO)["a"]["amps"] == 0
+    assert plan(meter(0.5, month_peak_kw=1.0), {"a": cable()}, {}, NOW, INFO | {"peak_floor_kw": 6.0})["a"]["amps"] == 7
+
+
+def test_end_time_goes_before_the_peak():
+    wishes = {"a": {"kwh_todo": 40.0, "end": NOW + datetime.timedelta(hours=4)}}
+    result = plan(meter(4.0), {"a": cable()}, wishes, NOW, INFO)["a"]       # under the peak it would be paused
+    assert (result["amps"], result["why"]) == (16, "end time goes first")   # 40 kWh x 1.1 in 4 h = 11 kW = 16 A
+    assert result["ready"] == NOW + datetime.timedelta(hours=40 / kw(16) * 1.1)
+    # with enough room under the peak the car simply gets more and is ready earlier
+    result = plan(meter(1.0, month_peak_kw=20.0), {"a": cable()}, wishes, NOW, INFO)["a"]
+    assert (result["amps"], result["why"]) == (27, "under the peak")           # 18.7 kW left
+    # an end time without a known amount: as fast as the cable can
+    assert plan(meter(4.0), {"a": cable(16)}, {"a": {"kwh_todo": None, "end": NOW}}, NOW, INFO)["a"]["amps"] == 16
+
+
+def test_duration_is_shown_without_end_time_too():
+    result = plan(meter(2.0), {"a": cable()}, {"a": {"kwh_todo": 10.0, "end": None}}, NOW, INFO)["a"]
+    assert result["ready"] == NOW + datetime.timedelta(hours=10 / kw(8) * 1.1)
+
+
+def test_two_cables_share_the_room_and_the_supply():
+    two = {"nrg": cable(32), "shelly": cable(16)}
+    result = plan(meter(1.0, month_peak_kw=15.0), two, {}, NOW, INFO)       # 13.7 kW left = 19.8 A
+    assert (result["nrg"]["amps"], result["shelly"]["amps"]) == (9, 9)
+    full = {key: {"kwh_todo": None, "end": NOW} for key in two}             # both as fast as possible
+    result = plan(meter(1.0), two, full, NOW, INFO)
+    assert (result["nrg"]["amps"], result["shelly"]["amps"]) == (32, 0)     # the supply is 32 A
+
+
+def test_no_meter_values_and_cables_that_are_not_there():
+    readings = {"a": cable(), "b": None, "c": cable(plugged=False)}
+    result = plan(None, readings, {}, NOW, INFO)
+    assert [result[key]["why"] for key in "abc"] == ["no values from the meter", "no answer", "not plugged in"]
+    assert plan(None, readings, {"a": {"kwh_todo": None, "end": NOW}}, NOW, INFO)["a"]["amps"] == 32

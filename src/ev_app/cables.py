@@ -3,14 +3,17 @@
 from aiohttp import ClientTimeout
 
 
+async def get_json(session, url):
+    async with session.get(url, timeout=ClientTimeout(total=5), raise_for_status=True) as reply:
+        return await reply.json(content_type=None)
+
+
 class Cable:
     def __init__(self, key, info):
         self.key, self.name, self.ip, self.max_amps = key, info["name"], info["ip"], info["max_amps"]
 
     async def get(self, session, path):
-        async with session.get(f"http://{self.ip}/{path}", timeout=ClientTimeout(total=5),
-                               raise_for_status=True) as reply:
-            return await reply.json(content_type=None)
+        return await get_json(session, f"http://{self.ip}/{path}")
 
     async def set_amps(self, session, amps):
         """6 A is the least a car accepts, to go lower use pause"""

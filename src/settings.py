@@ -22,6 +22,15 @@ cable_info = {
     "cable_shelly": {"type": "shelly",  "name": "Shelly 11kW",       "ip": "192.168.10.47", "max_amps": 16},
 }
 
+# how the charge controller (ev session) divides the power, see README
+charge_info = {
+    "control": False,        # False: only show what would be set, True: set current and pause on the cables
+    "supply_amps": 32,       # what all cables together may take
+    "peak_floor_kw": 2.5,    # charging may always fill up to this, also when the month peak is still lower
+    "margin_kw": 0.3,        # stay this much under the month peak
+    "contingency": 1.1,      # durations are shown, and end times planned, this much longer
+}
+
 # client specific mapping for web_socket communications purposes
 ths_map = {
     "electricity_mains^fluvius_night": "kW_night",
