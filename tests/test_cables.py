@@ -1,7 +1,7 @@
 """what the cable drivers make of the answers of the two cables"""
 import asyncio
 
-from src.ev_app.cables import load_cables
+from src.ev_app.cables import Cable
 
 INFO = {"main": {"type": "nrgkick", "name": "NRGkick", "ip": "nrgkick.test", "max_amps": 32},
         "shelly": {"type": "shelly", "name": "Shelly", "ip": "shelly.test", "max_amps": 16}}
@@ -19,7 +19,7 @@ def test_nrgkick_charging():
                "values": {"energy": {"charged_energy": 12500},
                           "powerflow": {"total_active_power": 11040.0},
                           "general": {"status": "CHARGING"}}}
-    assert read(load_cables(INFO)[0], answers) == {
+    assert read(Cable.load(INFO)[0], answers) == {
         "state": "charging", "plugged": True, "charging": True, "paused": False,
         "amps_set": 16.0, "kw": 11.04, "session_kwh": 12.5}
 
@@ -32,7 +32,7 @@ def shelly_answer(state, start, amps, kwh):
 
 
 def test_shelly_not_plugged_and_charging():
-    shelly = load_cables(INFO)[1]
+    shelly = Cable.load(INFO)[1]
     assert read(shelly, shelly_answer("charger_free", False, 10, 0)) == {
         "state": "free", "plugged": False, "charging": False, "paused": True,
         "amps_set": 10, "kw": None, "session_kwh": 0}
@@ -45,7 +45,7 @@ def test_set_amps_stays_between_6_and_the_cable_maximum():
 
     async def get(session, path):
         asked.append(path)
-    for cable in load_cables(INFO):
+    for cable in Cable.load(INFO):
         cable.get = get
         for amps in (3, 12, 40):
             asyncio.run(cable.set_amps(None, amps))

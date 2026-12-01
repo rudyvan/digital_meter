@@ -3,18 +3,23 @@
 from aiohttp import ClientTimeout
 
 
-async def get_json(session, url):
-    async with session.get(url, timeout=ClientTimeout(total=5), raise_for_status=True) as reply:
-        return await reply.json(content_type=None)
-
-
 class Cable:
     def __init__(self, key, info):
         self.key, self.name, self.ip, self.max_amps = key, info["name"], info["ip"], info["max_amps"]
         self.car = info.get("car")      # the car that normally charges on this cable
 
+    @staticmethod
+    def load(cable_info):
+        """ the cables of the settings, each as an object of its type """
+        return [CABLE_TYPES[info["type"]](key, info) for key, info in cable_info.items()]
+
+    @staticmethod
+    async def get_json(session, url):
+        async with session.get(url, timeout=ClientTimeout(total=5), raise_for_status=True) as reply:
+            return await reply.json(content_type=None)
+
     async def get(self, session, path):
-        return await get_json(session, f"http://{self.ip}/{path}")
+        return await self.get_json(session, f"http://{self.ip}/{path}")
 
     async def set_amps(self, session, amps):
         """6 A is the least a car accepts, to go lower use pause"""
@@ -61,7 +66,3 @@ class ShellyCharger(Cable):
 
 
 CABLE_TYPES = {"nrgkick": NRGkick, "shelly": ShellyCharger}
-
-
-def load_cables(cable_info):
-    return [CABLE_TYPES[info["type"]](key, info) for key, info in cable_info.items()]

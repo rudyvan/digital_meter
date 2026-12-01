@@ -1,7 +1,7 @@
 """what was asked on the entry page and how it is followed"""
 import datetime
 
-from src.ev_app.controller import plan
+from conftest import plan
 from src.ev_app.wishes import Wishes
 
 CARS = {"Audi SQ6": {"battery_kwh": 94.9, "target": 80, "max_amps": 16}}

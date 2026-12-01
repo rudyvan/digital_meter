@@ -1,4 +1,5 @@
-"""Shared test helpers: a P1 telegram builder and a BusMeter that runs without serial port, tmux or network."""
+"""Shared test helpers: a P1 telegram builder, a BusMeter that runs without serial port, tmux or network,
+and the plan of a charge controller."""
 import io
 
 import pytest
@@ -8,7 +9,7 @@ from src.app import pi
 from src.app.pickleit import PickleIt
 from src.dm_app.bus_meter import BusMeter
 from src.dm_app.telegram import crc16
-
+from src.ev_app.controller import ChargeController
 
 
 def make_telegram(day_plus=123.456, night_plus=234.567, day_min=10.0, night_min=20.0, gas=1234.567,
@@ -89,3 +90,9 @@ def meter(tmp_path, monkeypatch):
     log.lines.clear()           # the 'no state file yet' message of a first start is not part of a test
     bm.log = log
     return bm
+
+def plan(meter, readings, wishes, now, info):
+    """ the plan of a controller that has these wishes and settings """
+    controller = ChargeController({}, info, {}, {}, {})
+    controller.wishes.update(wishes)
+    return controller.plan(meter, readings, now)

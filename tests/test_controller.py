@@ -1,7 +1,10 @@
 """how the charge controller divides the power"""
 import datetime
 
-from src.ev_app.controller import plan, kw
+from conftest import plan
+from src.ev_app.controller import ChargeController
+
+kw = ChargeController.kw
 
 INFO = {"supply_amps": 32, "peak_floor_kw": 2.5, "margin_kw": 0.3, "contingency": 1.1}
 NOW = datetime.datetime(2026, 12, 1, 22, 0)
