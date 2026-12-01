@@ -42,6 +42,19 @@ def new_wish(session_kwh, entry=None, cars=None, info=None, now=None):
     return wish
 
 
+def to_tell(wishes, cars, info):
+    """ what the home control system is told: the estimated battery level in % of the car whose level was typed in
+        (None when unknown, in steps of 5), and ready: 100 when a car is ready, 0 when not """
+    battery = None
+    for wish in wishes.values():
+        if wish["soc_now"] is not None and battery is None:
+            charged = (wish["kwh"] - wish.get("kwh_todo", wish["kwh"])) * info["efficiency"]
+            level = wish["soc_now"] + charged / cars[wish["car"]]["battery_kwh"] * 100
+            battery = wish["soc_target"] if wish["done"] else min(int(level // 5) * 5, 100)
+    ready = any(wish["done"] or wish.get("stopped") for wish in wishes.values())
+    return {"battery": battery, "ready": 100 if ready else 0}
+
+
 def follow(wishes, readings, now):
     """ once per round: forget the cables that are unplugged, count down, notice a car that is ready.
         Returns what happened as texts, for the notifications """

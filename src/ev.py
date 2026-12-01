@@ -13,11 +13,11 @@ from rich.live import Live
 from rich.table import Table
 from rich.traceback import install
 
-from .settings import cable_info, cars, charge_info, socket_info
+from .settings import cable_info, cars, charge_info, socket_info, tell_things
 from .app.my_socket import SocketApp
 from .ev_app.cables import get_json, load_cables
 from .ev_app.controller import plan
-from .ev_app.wishes import follow, load, new_wish, save
+from .ev_app.wishes import follow, load, new_wish, save, to_tell
 
 install(width=180, extra_lines=10, show_locals=False)
 
@@ -54,6 +54,20 @@ async def apply(session, cables, readings, todo):
                 await cable.pause(session, give == 0)
 
 
+class NoLog:
+    def add(self, *args, **kwargs):
+        pass
+
+
+async def tell(home, told, wishes):
+    """ send what changed to the home control system, the same way the meter application sends its values """
+    for what, value in to_tell(wishes, cars, charge_info).items():
+        if tell_things[what] and value is not None and told.get(what) != value:
+            told[what] = value
+            await home.send_ws([{"type": "th", "cmd": "set", "th": tell_things[what], "val": value}],
+                               socket_info["ws_ip"])
+
+
 async def page(request):
     return web.FileResponse(os.path.join(os.path.dirname(__file__), "ev_app", "page.html"))
 
@@ -79,6 +93,7 @@ async def main():
     cables = load_cables(cable_info)
     meter_url = f"http://{SocketApp(socket_info, None).my_ip}:{socket_info['server_port']}/meter"
     wishes = load()     # per cable what was asked on the entry page
+    home, told = SocketApp(socket_info, NoLog()), {}
     app = web.Application()
     app.update(wishes=wishes, readings={}, status={}, events=[], poke=asyncio.Event())
     # every other address gives the page too: the app on the wall display opens it with an address of its own
@@ -99,6 +114,7 @@ async def main():
                 if events := follow(wishes, readings, now):
                     app["events"] = (app["events"] + [f"{now:%a %H:%M} {event}" for event in events])[-5:]
                     save(wishes)
+                await tell(home, told, wishes)
                 todo = plan(meter, readings, wishes, now, charge_info)
                 problem = ""
                 if charge_info["control"]:

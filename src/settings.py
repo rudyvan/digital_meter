@@ -55,6 +55,11 @@ ths_map = {
     "domestic_water^pidpa": "water_meter",
 }
 
+# what the charge controller tells the home control system (socket_info["ws_ip"]), as things of that system.
+# An empty name is not sent. battery: estimated battery level in %, ready: 100 when a car is ready, else 0
+tell_things = {"battery": "", "ready": ""}
+ths_map.update({name: "" for name in tell_things.values() if name})    # so that the answers are accepted
+
 # Settings of this installation that should not go to git (addresses, serial numbers, pins) can be put in a file
 # settings_local.py next to this one. Every name defined there replaces the one with the same name above.
 try:

@@ -2,7 +2,7 @@
 import datetime
 
 from src.ev_app.controller import plan
-from src.ev_app.wishes import follow, new_wish
+from src.ev_app.wishes import follow, new_wish, to_tell
 
 CARS = {"Audi SQ6": {"battery_kwh": 94.9, "target": 80, "max_amps": 16}}
 INFO = {"supply_amps": 32, "peak_floor_kw": 2.5, "margin_kw": 0.3, "contingency": 1.1, "efficiency": 0.9}
@@ -38,6 +38,20 @@ def test_a_car_that_stops_by_itself_is_noticed_after_3_minutes():
     assert follow(wishes, {"a": reading(charging=False)}, later) == ["a: the car stopped charging by itself"]
     assert follow(wishes, {"a": reading(charging=False)}, later) == []        # said once
     assert follow(wishes, {"a": reading(plugged=False)}, later) == [] and wishes == {}    # unplugged: forgotten
+
+
+def test_what_the_home_control_system_is_told():
+    assert to_tell({}, CARS, INFO) == {"battery": None, "ready": 0}
+    wishes = {"a": new_wish(0.0, {"car": "Audi SQ6", "soc_now": 37, "soc_target": 80}, CARS, INFO, NOW)}
+    assert to_tell(wishes, CARS, INFO) == {"battery": 35, "ready": 0}             # in steps of 5
+    follow(wishes, {"a": reading(session_kwh=21.1)}, NOW)                         # 19 kWh in the battery = 20%
+    assert to_tell(wishes, CARS, INFO) == {"battery": 55, "ready": 0}
+    follow(wishes, {"a": reading(session_kwh=46.0)}, NOW)
+    assert to_tell(wishes, CARS, INFO) == {"battery": 80, "ready": 100}           # charged what was asked
+    other = {"a": new_wish(0.0)}                                                  # a car without entry
+    follow(other, {"a": reading(charging=False)}, NOW)
+    follow(other, {"a": reading(charging=False)}, NOW + datetime.timedelta(minutes=4))
+    assert to_tell(other, CARS, INFO) == {"battery": None, "ready": 100}          # it stopped by itself
 
 
 def test_a_cable_gives_no_more_than_the_car_takes():
