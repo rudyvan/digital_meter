@@ -61,8 +61,8 @@ ths_map = {
 # what the charge controller tells the home control system (socket_info["ws_ip"]), as things of that system, per car.
 # "" is any car that is not in cars. An empty name is not sent.
 # ready: 100 when the car is ready, else 0. battery: the estimated battery level in %
-tell_things = {"Audi SQ6": {"ready": "", "battery": ""},
-               "":         {"ready": ""}}
+tell_things = {"Audi SQ6": {"ready": "electricity^car_ready_audi", "battery": "electricity^car_battery^occupancy"},
+               "":         {"ready": "electricity^car_ready_other"}}
 ths_map.update({name: "" for names in tell_things.values() for name in names.values() if name})   # to accept the answers
 
 # Settings of this installation that should not go to git (addresses, serial numbers, pins) can be put in a file
