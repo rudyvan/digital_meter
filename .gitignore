@@ -5,7 +5,7 @@ data.pickle.unreadable-*
 data.json
 ev_state.json
 log_info.log
-log_display_app.log*
+log_ev.log*
 history/
 
 # settings and credentials of this installation

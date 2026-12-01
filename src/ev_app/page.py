@@ -4,18 +4,14 @@ import datetime
 import json
 import logging
 import os
-from logging.handlers import RotatingFileHandler
 
 from aiohttp import web
 
-from .display_app import DisplayApp, log as display_log
+from .display_app import DisplayApp
 
 
 class Page(DisplayApp):
     async def page_start(self):
-        display_log.setLevel(logging.INFO)
-        display_log.addHandler(RotatingFileHandler("log_display_app.log", maxBytes=200_000, backupCount=1))
-        display_log.handlers[-1].setFormatter(logging.Formatter("%(asctime)s %(message)s"))
         app = web.Application()
         # every other address gives the page too: the app on the wall display opens it with an address of its own
         app.add_routes([web.get("/status", self.page_status), web.post("/wish", self.page_wish), *self.app_routes(),
@@ -41,5 +37,6 @@ class Page(DisplayApp):
                                                       if entry.get("clear") else entry,
                                                       datetime.datetime.now())
         self.wishes.save()
+        logging.getLogger("ev").info(f"{entry['cable']}: entry on the page from {request.remote}: {entry}")
         self.poke.set()         # do not wait for the next round to show the result
         return web.json_response({})

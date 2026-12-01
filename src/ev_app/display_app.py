@@ -9,7 +9,7 @@ import logging
 
 from aiohttp import web, WSMsgType
 
-log = logging.getLogger("display_app")      # what the app asked, in log_display_app.log, see page.py
+log = logging.getLogger("ev.display")       # what the app asked, in the log of the charge controller
 
 
 class DisplayApp:
@@ -56,7 +56,8 @@ class DisplayApp:
             if message.type != WSMsgType.TEXT:
                 continue
             ask = message.json()
-            log.info(f"{request.remote} live connection {ask.get('type')}")
+            if ask.get("type") != "ping":       # every 30 seconds, not worth a line
+                log.info(f"{request.remote} live connection {ask.get('type')}")
             if ask.get("type") == "auth":
                 await ws.send_json({"type": "auth_ok", "ha_version": self.version})
             elif "id" in ask:

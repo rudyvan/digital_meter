@@ -144,7 +144,7 @@ Without an entry a car waits for the night rate and then charges by the rule unt
 
 On a Shelly Wall Display the page is shown through the Home Assistant app of its app store: enter the address of the page as the server, once.
 The controller answers the sign-in of that app (`src/ev_app/display_app.py`), so the app keeps the server and opens the page by itself after a restart of the display.
-There is no real sign-in: the page has no login. What the app asked is in `log_display_app.log`.
+There is no real sign-in: the page has no login. What the app asked is in the log of the controller.
 
 ## Settings of the car charging
 
@@ -162,7 +162,8 @@ In `src/settings.py`:
   - `efficiency`: the part of what the cable gives that ends up in the battery
   - `page_port`: the port of the entry and status page
 
-Look at the controller with `tmux a -t ev`.
+Look at the controller with `tmux a -t ev`. Its log is `log_ev.log`, a file per day: the entries of the page, every change of reason per cable,
+what is set on the cables, and what the home control system is told. Follow it with `tail -f log_ev.log`.
 
 # Management of Energy Storage
 

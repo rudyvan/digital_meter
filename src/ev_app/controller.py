@@ -8,7 +8,9 @@ All cables are taken as 3 phases of 230 V, a car that uses fewer phases simply t
 
 import asyncio
 import datetime
+import logging
 import math
+from logging.handlers import TimedRotatingFileHandler
 
 from aiohttp import ClientSession
 from rich.console import Group
@@ -19,6 +21,9 @@ from ..app.my_socket import SocketApp
 from .cables import Cable
 from .page import Page
 from .wishes import Wishes
+
+
+log = logging.getLogger("ev")       # the log of the charge controller, log_ev.log, see run()
 
 
 class NoLog:
@@ -39,7 +44,7 @@ class ChargeController(Page):
         self.wishes = Wishes(cars, charge_info, tell_things)    # per cable what was asked on the entry page
         self.home, self.told = SocketApp(socket_info, NoLog()), {}
         self.meter_url = f"http://{self.home.my_ip}:{socket_info.get('server_port')}/meter"
-        self.readings, self.status, self.events = {}, {}, []
+        self.readings, self.status, self.events, self.why = {}, {}, [], {}
         self.poke = asyncio.Event()     # set by the page, so that an entry shows without waiting for the next round
 
     @staticmethod
@@ -132,8 +137,10 @@ class ChargeController(Page):
             reading, give = readings[cable.key], todo[cable.key]["amps"]
             if reading and reading["plugged"]:
                 if give and give != reading["amps_set"]:
+                    log.info(f"{cable.key}: set {give} A")
                     await cable.set_amps(session, give)
                 if reading["paused"] != (give == 0):
+                    log.info(f"{cable.key}: {'pause' if give == 0 else 'resume'}")
                     await cable.pause(session, give == 0)
 
     async def tell(self):
@@ -141,6 +148,7 @@ class ChargeController(Page):
         for thing, value in self.wishes.to_tell().items():
             if self.told.get(thing) != value:
                 self.told[thing] = value
+                log.info(f"told the home control system: {thing} = {value}")
                 await self.home.send_ws([{"type": "th", "cmd": "set", "th": thing, "val": value}],
                                         self.socket_info["ws_ip"])
 
@@ -175,15 +183,21 @@ class ChargeController(Page):
                     if events := self.wishes.follow(readings, now):
                         self.events = (self.events + [f"{now:%a %H:%M} {event}" for event in events])[-5:]
                         self.wishes.save()
+                        log.info("; ".join(events))
                     if meter:       # the answers of the home control system arrive at the meter application
                         await self.tell()
                     todo = self.plan(meter, readings, now)
+                    for key, want in todo.items():      # the log gets every change of reason, not every ampere
+                        if self.why.get(key) != want["why"]:
+                            self.why[key] = want["why"]
+                            log.info(f"{key}: {want['why']}" + (f", {want['amps']} A" if want["amps"] else ""))
                     problem = ""
                     if self.info["control"]:
                         try:
                             await self.apply(session, readings, todo)
                         except Exception as error:      # a cable that does not answer now is tried again next round
                             problem = f"Setting a cable failed: {error!r}\n"
+                            log.error(problem.strip())
                     live.update(self.screen(meter, readings, todo, problem))
                     self.readings = readings
                     self.status = {"now": now, "control": self.info["control"], "meter": meter, "cars": self.cars,
@@ -199,4 +213,9 @@ class ChargeController(Page):
                     self.poke.clear()
 
     def run(self):
+        handler = TimedRotatingFileHandler("log_ev.log", when="midnight", backupCount=30)   # a file per day, 30 are kept
+        handler.setFormatter(logging.Formatter("%(asctime)s %(levelname)s %(message)s", "%Y-%m-%d %H:%M:%S"))
+        log.addHandler(handler)
+        log.setLevel(logging.INFO)
+        log.info(f"charge controller starts, {'sets the cables' if self.info['control'] else 'only showing'}")
         asyncio.run(self.main_loop())
