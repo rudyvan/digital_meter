@@ -53,6 +53,7 @@ class BusMeter(Screens, Usage):
         self.obis_dict = {}
         self.bus = {}
         self.bad_telegrams = 0
+        self.first_telegram = True
         super().__init__()
 
     async def serial_start(self):
@@ -203,8 +204,10 @@ class BusMeter(Screens, Usage):
 
     async def process_telegram(self, telegram):
         """ check, parse and book one telegram, return True when the screen has to be redrawn """
+        first, self.first_telegram = self.first_telegram, False
         if not telegram_crc_ok(telegram):
-            self.bad_telegram("Error telegram checksum mismatch")
+            if not first:       # the first one after a start is often cut off: reading starts in the middle of it
+                self.bad_telegram("Error telegram checksum mismatch")
             return False
         try:
             self.obis_dict = {}

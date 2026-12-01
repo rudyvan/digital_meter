@@ -61,7 +61,7 @@ def test_application_stops_when_every_telegram_is_bad(meter):
     garbled = bytearray(make_telegram())
     garbled[60] = 0xFF
     with pytest.raises(RuntimeError):
-        for _ in range(meter.max_bad_telegrams):
+        for _ in range(meter.max_bad_telegrams + 1):        # the first one after a start does not count
             feed(meter, bytes(garbled))
     # the log is not flooded: the first three, not all thirty
     assert len(meter.log.errors()) == 3
@@ -129,3 +129,12 @@ def test_end_of_day_keeps_the_ended_day_in_the_history_folder(meter, tmp_path):
     feed(meter, make_telegram(day_plus=109.0, ts="261201000500W"))
     meter.json_snapshot(force=True)
     assert json.loads((tmp_path / "history" / "11-29_data.json").read_text()) == history
+
+
+def test_a_cut_off_first_telegram_after_a_start_is_skipped_silently(meter):
+    garbled = bytearray(make_telegram())
+    garbled[60] = 0xFF
+    assert not feed(meter, bytes(garbled))
+    assert meter.bad_telegrams == 0 and meter.log.errors() == []
+    assert not feed(meter, bytes(garbled))                  # a second one is reported
+    assert meter.bad_telegrams == 1 and len(meter.log.errors()) == 1
