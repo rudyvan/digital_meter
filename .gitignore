@@ -3,6 +3,7 @@ data.pickle
 data.pickle.tmp
 data.pickle.unreadable-*
 data.json
+ev_state.json
 log_info.log
 history/
 

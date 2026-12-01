@@ -29,6 +29,14 @@ charge_info = {
     "peak_floor_kw": 2.5,    # the month peak counts from this level, so charging may fill up to it
     "margin_kw": 0.3,        # stay this much under the month peak
     "contingency": 1.1,      # durations are shown, and end times planned, this much longer
+    "efficiency": 0.9,       # part of what the cable gives that ends up in the battery
+    "page_port": 8082,       # the entry and status page: http://<this machine>:8082
+}
+
+# the cars that can be chosen on the entry page, other cars are entered with the kWh to add
+cars = {
+    # usable battery (100 kWh gross), the charge target set in the car, what its on-board charger takes (11 kW)
+    "Audi SQ6": {"battery_kwh": 94.9, "target": 80, "max_amps": 16},
 }
 
 # client specific mapping for web_socket communications purposes

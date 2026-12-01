@@ -22,21 +22,35 @@ def amps(kilowatt):
 def plan(meter, readings, wishes, now, info):
     """ meter:    {"kw": net power of the house now, "month_peak_kw": ..} or None when the meter gives no values
         readings: {cable key: reading of the cable, see cables.py, or None when the cable gives no answer}
-        wishes:   {cable key: {"kwh_todo": still to charge or None for 'until the car stops', "end": datetime or None}}
+        wishes:   {cable key: {"kwh_todo": still to charge or None for 'until the car stops', "end": datetime or None,
+                               "done": charged what was asked, "car": name or None,
+                               "max_amps": what the car takes, when known}}, see wishes.py
         returns   {cable key: {"amps": to set, 0 is pause, "kw": .., "ready": datetime or None, "why": text}}
         info:     charge_info of the settings; the cables are served in the order of readings """
-    cables = [key for key, reading in readings.items() if reading and reading["plugged"]]
     result = {key: {"amps": 0, "kw": 0.0, "ready": None, "why": "not plugged in" if reading else "no answer"}
               for key, reading in readings.items()}
-    # 1. what an end time asks for
-    need = {}
+    cables, cars = [], []
+    for key, reading in readings.items():
+        wish = wishes.get(key, {})
+        if not reading or not reading["plugged"]:
+            continue
+        if wish.get("done"):
+            result[key]["why"] = "charged what was asked"
+        elif wish.get("car") in cars:
+            result[key]["why"] = "this car is on the other cable"
+        else:
+            cables.append(key)
+            cars += [wish["car"]] if wish.get("car") else []
+    # 1. what an end time asks for, a cable gives no more than the car takes
+    need, most = {}, {}
     for key in cables:
         wish = wishes.get(key, {})
+        most[key] = min(readings[key]["max_amps"], wish.get("max_amps") or readings[key]["max_amps"])
         if wish.get("end"):
             hours = (wish["end"] - now).total_seconds() / 3600
             todo = wish.get("kwh_todo")
             full = todo is None or hours <= 0       # nothing to calculate with: as fast as the cable can
-            need[key] = readings[key]["max_amps"] if full else \
+            need[key] = most[key] if full else \
                 max(MIN_AMPS, math.ceil(amps(todo * info["contingency"] / hours)))
     # 2. what fits under the peak
     room = 0.0
@@ -49,7 +63,7 @@ def plan(meter, readings, wishes, now, info):
     left = info["supply_amps"]
     for key in cables:
         share = math.floor(max(room - sum(need.values()), 0) / len(cables))
-        give = min(max(need.get(key, 0) + share, MIN_AMPS), readings[key]["max_amps"], left)
+        give = min(max(need.get(key, 0) + share, MIN_AMPS), most[key], left)
         if give < MIN_AMPS:
             result[key]["why"] = "the other cable uses the supply"
             continue

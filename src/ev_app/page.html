@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Car charging</title>
+<style>
+  body { font: 17px/1.35 sans-serif; margin: 0; padding: 10px; background: #14171c; color: #e8e8e8; }
+  #top { padding: 6px 10px; color: #b9c2cc; }
+  #cables { display: flex; flex-wrap: wrap; gap: 10px; }
+  .cable { flex: 1 1 320px; background: #1f242c; border-radius: 10px; padding: 10px 14px; }
+  .cable h2 { font-size: 1.1em; margin: 0 0 4px; }
+  .big { font-size: 1.5em; }
+  .fig { display: inline-block; margin: 4px 22px 4px 0; color: #9aa4af; }
+  .fig b { display: block; font-size: 1.35em; color: #e8e8e8; }
+  .dim { color: #9aa4af; }
+  .warn { color: #ffb347; }
+  button { font: inherit; color: inherit; background: #2f3743; border: 0; border-radius: 8px; padding: 10px 14px; margin: 3px; }
+  button.on { background: #2e6fd0; }
+  button.go { background: #2a8a4a; }
+  #entry { margin-top: 10px; background: #1f242c; border-radius: 10px; padding: 10px 14px; }
+  .field { display: inline-block; min-width: 150px; padding: 8px 10px; margin: 3px; border-radius: 8px; background: #2f3743; }
+  .field.on { outline: 2px solid #2e6fd0; }
+  .field b { font-size: 1.3em; }
+  #keys { display: grid; grid-template-columns: repeat(3, 76px); gap: 4px; margin: 8px 0; }
+  #keys button { margin: 0; padding: 12px 0; font-size: 1.2em; }
+</style>
+</head>
+<body>
+<div id="top">loading…</div>
+<div id="cables"></div>
+<div id="entry" hidden>
+  <div><b id="entry_title"></b> &nbsp; <span id="car_buttons"></span></div>
+  <div id="fields"></div>
+  <div id="keys"></div>
+  <button class="go" onclick="send(false)">OK</button>
+  <button onclick="send(true)">No amount, no end time</button>
+  <button onclick="closeEntry()">Close</button>
+  <span id="message" class="warn"></span>
+</div>
+<script>
+const FIELDS = {soc_now: "Battery now %", soc_target: "Charge to %", kwh: "kWh to add", end: "Ready by (hhmm)"};
+let last = null, entry = null;      // entry: {cable, car, field, values}
+
+const kw = v => v == null ? "–" : v.toFixed(1) + " kW";
+const fig = (label, value) => `<span class="fig">${label}<b>${value}</b></span>`;
+const clock = text => new Date(text.replace(" ", "T")).toLocaleString([], {weekday: "short", hour: "2-digit", minute: "2-digit", hour12: false});
+function duration(until, now) {
+  const minutes = Math.max(0, Math.round((new Date(until.replace(" ", "T")) - new Date(now.replace(" ", "T"))) / 60000));
+  return Math.floor(minutes / 60) + " h " + String(minutes % 60).padStart(2, "0");
+}
+
+function cableCard(c, now) {
+  const r = c.reading, p = c.plan, w = c.wish;
+  if (!r) return `<div class="cable"><h2>${c.name}</h2><span class="warn">no answer from the cable</span></div>`;
+  if (!r.plugged) return `<div class="cable"><h2>${c.name} <span class="dim">– not plugged in</span></h2></div>`;
+  let asked = "", figures = fig("Charged this session", Number(r.session_kwh).toFixed(1) + " kWh");
+  if (w) {
+    const soc = w.soc_now != null ? `${w.soc_now}% → ${w.soc_target}%` : w.kwh != null ? `${w.kwh.toFixed(1)} kWh` : "until the car stops";
+    asked = `<div>${w.car || "Other car"}: ${w.done ? "charged what was asked" : soc}${w.end ? `, ready by ${clock(w.end)}` : ""}</div>`
+          + (w.stopped ? `<div class="warn">the car stopped charging by itself</div>` : "");
+    if (w.kwh != null && !w.done) figures += fig("Still to charge", Math.max(w.kwh_todo ?? w.kwh, 0).toFixed(1) + " kWh");
+    if (p.ready) figures += fig("Time left, about", duration(p.ready, now)) + fig("Ready", clock(p.ready));
+  }
+  return `<div class="cable"><h2>${c.name} <span class="dim">– ${r.state}</span></h2>
+    <div class="big">${r.kw == null ? (r.charging ? "charging" : "–") : kw(r.kw)} <span class="dim">at ${r.amps_set} A${r.paused ? ", paused" : ""}</span></div>
+    <div>${figures}</div>${asked}
+    <div class="dim">plan: ${p.amps ? p.amps + " A (" + kw(p.kw) + "), " : ""}${p.why}</div>
+    <button onclick="openEntry('${c.key}')">Set charge</button></div>`;
+}
+
+async function refresh() {
+  try {
+    last = await (await fetch("/status")).json();
+    if (!last.cables) return;
+    const m = last.meter;
+    document.getElementById("top").innerHTML = (m ? fig("Month peak", kw(m.month_peak_kw)) + fig("This quarter so far", kw(m.quarter_kw)) + fig("House now", kw(m.kw))
+        : `<span class="warn">no values from the meter</span>`) + (last.control ? "" : `<div class="warn">showing only, nothing is set on the cables</div>`)
+        + last.events.map(e => `<div class="dim">${e}</div>`).join("");
+    document.getElementById("cables").innerHTML = last.cables.map(c => cableCard(c, last.now)).join("");
+  } catch (error) {
+    document.getElementById("top").innerHTML = `<span class="warn">no connection with the charge controller</span>`;
+  }
+}
+
+function openEntry(cable) {
+  const car = Object.keys(last.cars)[0] || null;
+  entry = {cable, car, field: car ? "soc_now" : "kwh", values: {soc_target: car ? String(last.cars[car].target) : ""}};
+  document.getElementById("entry").hidden = false;
+  drawEntry();
+}
+function closeEntry() { entry = null; document.getElementById("entry").hidden = true; }
+function pickCar(car) {
+  entry.car = car; entry.field = car ? "soc_now" : "kwh";
+  entry.values = {end: entry.values.end, soc_target: car ? String(last.cars[car].target) : ""};
+  drawEntry();
+}
+function drawEntry() {
+  document.getElementById("message").textContent = "";
+  document.getElementById("entry_title").textContent = last.cables.find(c => c.key === entry.cable).name;
+  document.getElementById("car_buttons").innerHTML = [...Object.keys(last.cars), null].map(car =>
+    `<button class="${car === entry.car ? "on" : ""}" onclick='pickCar(${JSON.stringify(car)})'>${car || "Other car"}</button>`).join("");
+  const shown = entry.car ? ["soc_now", "soc_target", "end"] : ["kwh", "end"];
+  document.getElementById("fields").innerHTML = shown.map(f =>
+    `<span class="field ${f === entry.field ? "on" : ""}" onclick="entry.field='${f}'; drawEntry()">${FIELDS[f]}<br><b>${entry.values[f] || "&nbsp;"}</b></span>`).join("");
+  document.getElementById("keys").innerHTML = [1, 2, 3, 4, 5, 6, 7, 8, 9, "⌫", 0].map(k => `<button onclick="key('${k}')">${k}</button>`).join("");
+}
+function key(k) {
+  const now = entry.values[entry.field] || "";
+  entry.values[entry.field] = k === "⌫" ? now.slice(0, -1) : (now + k).slice(0, 4);
+  drawEntry();
+}
+async function send(clear) {
+  const v = entry.values, number = text => text ? Number(text) : null;
+  if (!clear && entry.car && !v.soc_now) return document.getElementById("message").textContent = "type what the battery has now";
+  if (!clear && v.end && !(v.end.length === 4 && v.end.slice(0, 2) < 24 && v.end.slice(2) < 60))
+    return document.getElementById("message").textContent = "ready by: 4 digits, for example 0700";
+  const body = clear ? {cable: entry.cable, clear: true} : {cable: entry.cable, car: entry.car, end: v.end || null,
+      soc_now: entry.car ? number(v.soc_now) : null, soc_target: entry.car ? number(v.soc_target) : null,
+      kwh: entry.car ? null : number(v.kwh)};
+  const reply = await fetch("/wish", {method: "POST", body: JSON.stringify(body)});
+  if (!reply.ok) return document.getElementById("message").textContent = (await reply.json()).error;
+  closeEntry();
+  setTimeout(refresh, 400);
+}
+refresh();
+setInterval(refresh, 3000);
+</script>
+</body>
+</html>
