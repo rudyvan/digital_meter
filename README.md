@@ -142,7 +142,9 @@ Press "Set charge" on a cable with a car plugged in and type on the keypad of th
 
 Without an entry a car waits for the night rate and then charges by the rule until it stops by itself. Unplugging the car ends the entry.
 
-On a Shelly Wall Display the page is shown through the Home Assistant app: enter the address of the page as the server.
+On a Shelly Wall Display the page is shown through the Home Assistant app of its app store: enter the address of the page as the server, once.
+The controller answers the sign-in of that app (`src/ev_app/display_app.py`), so the app keeps the server and opens the page by itself after a restart of the display.
+There is no real sign-in: the page has no login. What the app asked is in `log_display_app.log`.
 
 ## Settings of the car charging
 

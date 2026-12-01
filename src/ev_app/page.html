@@ -129,6 +129,8 @@ async function send(clear) {
 }
 refresh();
 setInterval(refresh, 3000);
+// inside the Home Assistant app (wall display): tell the app that the page is there, or it shows an error after 10 s
+if (window.externalApp) externalApp.externalBus(JSON.stringify({type: "connection-status", payload: {event: "connected"}}));
 </script>
 </body>
 </html>
