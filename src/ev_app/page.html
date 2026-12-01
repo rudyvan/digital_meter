@@ -32,6 +32,7 @@
 <div id="entry" hidden>
   <div><b id="entry_title"></b> &nbsp; <span id="car_buttons"></span></div>
   <div id="fields"></div>
+  <div id="when"></div>
   <div id="keys"></div>
   <button class="go" onclick="send(false)">OK</button>
   <button onclick="send(true)">No amount, no end time</button>
@@ -57,7 +58,7 @@ function cableCard(c, now) {
   let asked = "", figures = fig("Charged this session", Number(r.session_kwh).toFixed(1) + " kWh");
   if (w) {
     const soc = w.soc_now != null ? `${w.soc_now}% → ${w.soc_target}%` : w.kwh != null ? `${w.kwh.toFixed(1)} kWh` : "until the car stops";
-    asked = `<div>${w.car || "Other car"}: ${w.done ? "charged what was asked" : soc}${w.end ? `, ready by ${clock(w.end)}` : ""}</div>`
+    asked = `<div>${w.car || "Other car"}: ${w.done ? "charged what was asked" : soc}${w.end ? `, ready by ${clock(w.end)}` : ""}${w.wait ? ", at the night rate" : ""}</div>`
           + (w.stopped ? `<div class="warn">the car stopped charging by itself</div>` : "");
     if (w.kwh != null && !w.done) figures += fig("Still to charge", Math.max(w.kwh_todo ?? w.kwh, 0).toFixed(1) + " kWh");
     if (p.ready) figures += fig("Time left, about", duration(p.ready, now)) + fig("Ready", clock(p.ready));
@@ -86,7 +87,7 @@ async function refresh() {
 function openEntry(cable) {
   const wish = last.cables.find(c => c.key === cable).wish;
   const car = wish && wish.car in last.cars ? wish.car : null;
-  entry = {cable, car, field: car ? "soc_now" : "kwh", values: {soc_target: car ? String(last.cars[car].target) : ""}};
+  entry = {cable, car, wait: last.night_rate, field: car ? "soc_now" : "kwh", values: {soc_target: car ? String(last.cars[car].target) : ""}};
   document.getElementById("entry").hidden = false;
   drawEntry();
 }
@@ -104,6 +105,8 @@ function drawEntry() {
   const shown = entry.car ? ["soc_now", "soc_target", "end"] : ["kwh", "end"];
   document.getElementById("fields").innerHTML = shown.map(f =>
     `<span class="field ${f === entry.field ? "on" : ""}" onclick="entry.field='${f}'; drawEntry()">${FIELDS[f]}<br><b>${entry.values[f] || "&nbsp;"}</b></span>`).join("");
+  document.getElementById("when").innerHTML = [[true, "Wait for the night rate"], [false, "Start now"]].map(([wait, text]) =>
+    `<button class="${wait === entry.wait ? "on" : ""}" onclick="entry.wait=${wait}; drawEntry()">${text}</button>`).join("");
   document.getElementById("keys").innerHTML = [1, 2, 3, 4, 5, 6, 7, 8, 9, "⌫", 0].map(k => `<button onclick="key('${k}')">${k}</button>`).join("");
 }
 function key(k) {
@@ -116,7 +119,7 @@ async function send(clear) {
   if (!clear && entry.car && !v.soc_now) return document.getElementById("message").textContent = "type what the battery has now";
   if (!clear && v.end && !(v.end.length === 4 && v.end.slice(0, 2) < 24 && v.end.slice(2) < 60))
     return document.getElementById("message").textContent = "ready by: 4 digits, for example 0700";
-  const body = clear ? {cable: entry.cable, clear: true} : {cable: entry.cable, car: entry.car, end: v.end || null,
+  const body = clear ? {cable: entry.cable, clear: true, wait: entry.wait} : {cable: entry.cable, car: entry.car, wait: entry.wait, end: v.end || null,
       soc_now: entry.car ? number(v.soc_now) : null, soc_target: entry.car ? number(v.soc_target) : null,
       kwh: entry.car ? null : number(v.kwh)};
   const reply = await fetch("/wish", {method: "POST", body: JSON.stringify(body)});

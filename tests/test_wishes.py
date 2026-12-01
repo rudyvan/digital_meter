@@ -5,7 +5,8 @@ from conftest import plan
 from src.ev_app.wishes import Wishes
 
 CARS = {"Audi SQ6": {"battery_kwh": 94.9, "target": 80, "max_amps": 16}}
-INFO = {"supply_amps": 32, "peak_floor_kw": 2.5, "margin_kw": 0.3, "contingency": 1.1, "efficiency": 0.9}
+INFO = {"supply_amps": 32, "peak_floor_kw": 2.5, "margin_kw": 0.3, "contingency": 1.1, "efficiency": 0.9,
+        "night_rate": False}
 THINGS = {"Audi SQ6": {"ready": "audi_ready", "battery": "audi_battery"}, "": {"ready": "other_ready"}}
 NOW = datetime.datetime(2026, 12, 1, 22, 0)
 AUDI = {"car": "Audi SQ6", "soc_now": 37, "soc_target": 80}
@@ -87,3 +88,17 @@ def test_wishes_survive_a_restart(tmp_path, monkeypatch):
     again = Wishes(CARS, INFO, THINGS)
     again.load()
     assert again["a"]["end"] == datetime.datetime(2026, 12, 2, 7, 0) and round(again["a"]["kwh"], 1) == 45.3
+
+
+def test_waiting_for_the_night_rate_is_the_setting_unless_the_page_says_start_now():
+    wishes = Wishes(CARS, INFO | {"night_rate": True}, THINGS)
+    assert wishes.new(0.0)["wait"] and not wishes.new(0.0, {"wait": False})["wait"]
+    assert not Wishes(CARS, INFO, THINGS).new(0.0)["wait"]                    # a contract without night rate
+
+
+def test_with_an_end_time_the_waiting_is_over_once_the_car_charges():
+    wishes = wishes_with(a=AUDI | {"wait": True, "end": "0700"}, b=AUDI | {"wait": True})
+    wishes.follow({"a": reading(charging=False, paused=True), "b": reading()}, NOW)
+    assert wishes["a"]["wait"] and wishes["b"]["wait"]          # without end time: only in the night rate
+    wishes.follow({"a": reading(), "b": reading()}, NOW)
+    assert not wishes["a"]["wait"] and wishes["b"]["wait"]

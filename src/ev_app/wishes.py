@@ -28,11 +28,12 @@ class Wishes(dict):
         json.dump(self, open(STATE_FILE, "w"), default=str, indent=1)
 
     def new(self, session_kwh, entry=None, now=None):
-        """ entry of the page: {"car": name or None, "soc_now": %, "soc_target": %, "kwh": to add, "end": "hhmm"},
-            all optional. Without entry: charge until the car stops, no end time """
+        """ entry of the page: {"car": name or None, "soc_now": %, "soc_target": %, "kwh": to add, "end": "hhmm",
+            "wait": for the night rate}, all optional. Without entry: charge until the car stops, no end time """
         entry = entry or {}
         wish = {"car": entry.get("car"), "soc_now": entry.get("soc_now"), "soc_target": entry.get("soc_target"),
-                "kwh": entry.get("kwh"), "end": None, "start_kwh": session_kwh, "done": False, "idle_since": None}
+                "kwh": entry.get("kwh"), "end": None, "start_kwh": session_kwh, "done": False, "idle_since": None,
+                "wait": entry.get("wait", self.info["night_rate"])}
         if wish["car"]:
             wish["max_amps"] = self.cars[wish["car"]]["max_amps"]
         if wish["soc_now"] is not None:      # what the battery needs, plus what is lost on the way from the cable
@@ -77,6 +78,8 @@ class Wishes(dict):
                 if wish["kwh_todo"] <= 0:
                     wish["done"] = True
                     events.append(f"{key}: charged what was asked")
+            if wish["end"] and reading["charging"]:     # with an end time the waiting is over once the car charges
+                wish["wait"] = False
             idle = not reading["charging"] and not reading["paused"]
             was_stopped = wish.get("stopped", False)
             wish["idle_since"] = (wish["idle_since"] or now) if idle else None

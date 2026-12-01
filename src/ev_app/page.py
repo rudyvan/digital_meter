@@ -24,13 +24,14 @@ class Page:
         return web.json_response(self.status, dumps=lambda data: json.dumps(data, default=str))
 
     async def page_wish(self, request):
-        """ the entry of the page for one cable: {"cable": key, "clear": true} or what Wishes.new takes """
+        """ the entry of the page for one cable: {"cable": key, "clear": true, "wait": ..} or what Wishes.new takes """
         entry = await request.json()
         reading = self.readings.get(entry["cable"])
         if not reading or not reading["plugged"]:
             return web.json_response({"error": "plug the car in first"}, status=409)
         self.wishes[entry["cable"]] = self.wishes.new(reading["session_kwh"],
-                                                      {"car": reading["car"]} if entry.get("clear") else entry,
+                                                      entry | {"car": reading["car"]}
+                                                      if entry.get("clear") else entry,
                                                       datetime.datetime.now())
         self.wishes.save()
         self.poke.set()         # do not wait for the next round to show the result

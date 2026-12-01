@@ -2,7 +2,8 @@
 
 Rule: a car that is plugged in always gets the minimum of 6 A, and more as long as the house, cables included,
 stays under the quarter-hour peak of the month. A cable with an end time gets what it needs to be ready at that
-time, also when that goes over the peak.
+time, also when that goes over the peak. A car that waits for the night rate gets nothing in the day rate, unless
+its end time can not wait any longer.
 All cables are taken as 3 phases of 230 V, a car that uses fewer phases simply takes less than it is given."""
 
 import asyncio
@@ -50,7 +51,8 @@ class ChargeController(Page):
         return kilowatt * 1000 / (3 * 230)
 
     def plan(self, meter, readings, now):
-        """ meter:    {"kw": net power of the house now, "month_peak_kw": ..} or None when the meter gives no values
+        """ meter:    {"kw": net power of the house now, "month_peak_kw": .., "night": night rate now} or None
+                      when the meter gives no values
             readings: {cable key: reading of the cable, see cables.py, or None when the cable gives no answer}
             returns   {cable key: {"amps": to set, 0 is pause, "kw": .., "ready": datetime or None, "why": text}}
             It works with self.wishes (see wishes.py) and self.info (charge_info of the settings);
@@ -72,7 +74,7 @@ class ChargeController(Page):
                 cars += [wish["car"]] if wish.get("car") else []
         # 1. what an end time asks for, a cable gives no more than the car takes
         need, most = {}, {}
-        for key in cables:
+        for key in list(cables):
             wish = wishes.get(key, {})
             most[key] = min(readings[key]["max_amps"], wish.get("max_amps") or readings[key]["max_amps"])
             if wish.get("end"):
@@ -81,6 +83,11 @@ class ChargeController(Page):
                 full = todo is None or hours <= 0       # nothing to calculate with: as fast as the cable can
                 need[key] = most[key] if full else \
                     max(self.min_amps, math.ceil(amps(todo * info["contingency"] / hours)))
+            # the night rate is waited for as long as the end time allows it
+            if wish.get("wait") and meter and not meter["night"] and need.get(key, 0) < most[key]:
+                result[key]["why"] = "waiting for the night rate"
+                cables.remove(key)
+                need.pop(key, None)
         # 2. what fits under the peak
         room = 0.0
         if meter:
@@ -180,6 +187,7 @@ class ChargeController(Page):
                     live.update(self.screen(meter, readings, todo, problem))
                     self.readings = readings
                     self.status = {"now": now, "control": self.info["control"], "meter": meter, "cars": self.cars,
+                                   "night_rate": self.info["night_rate"],
                                    "events": self.events,
                                    "cables": [{"key": cable.key, "name": cable.name, "reading": readings[cable.key],
                                                "plan": todo[cable.key], "wish": self.wishes.get(cable.key)}

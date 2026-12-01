@@ -80,6 +80,9 @@ It asks the digital meter application for the house power and the month peak, an
 - It gets more as long as the whole house, cables included, stays under the quarter-hour peak of the month.
   Switch on the oven and the car gets less, switch it off and the car gets more again.
 - With an end time, the end time goes first: the cable gets what is needed to be ready in time, also when that goes over the month peak.
+- A car waits for the night rate, unless "Start now" is chosen on the entry page. The meter tells which rate counts, so weekends and holidays follow by themselves.
+  Without an end time the car charges in the night rate only. With an end time it charges from the start of the night rate until it is ready,
+  and it starts earlier when waiting longer would make it late.
 - A cable never gives more than the car takes, and all cables together never more than the supply.
 - When the amount that was asked is charged, the cable is paused. A car that stops by itself, because its own charge target is reached, is noticed and shown.
 
@@ -135,8 +138,9 @@ Press "Set charge" on a cable with a car plugged in and type on the keypad of th
 - for a car of the settings: what the battery has now and the percentage to charge to
 - for another car: the kWh to add, or nothing to charge until the car stops
 - ready by: the end time as 4 digits, 0700 is 7 in the morning; leave it empty to stay under the month peak
+- "Wait for the night rate" or "Start now"; waiting is what the page starts with
 
-Without an entry a car simply charges by the rule until it stops by itself. Unplugging the car ends the entry.
+Without an entry a car waits for the night rate and then charges by the rule until it stops by itself. Unplugging the car ends the entry.
 
 On a Shelly Wall Display the page is shown through the Home Assistant app: enter the address of the page as the server.
 
@@ -148,6 +152,7 @@ In `src/settings.py`:
 - `cars`: the cars for the entry page, with the usable battery in kWh, the charge target set in the car and the current the car takes
 - `charge_info`:
   - `control`: `False` only shows what would be set, `True` sets current and pause on the cables. Start with `False` and look at the plan first.
+  - `night_rate`: `True` lets a car wait for the night rate unless "Start now" is chosen, `False` for a contract without night rate
   - `supply_amps`: what all cables together may take
   - `peak_floor_kw`: the month peak counts from this level (2.5 kW is billed anyway)
   - `margin_kw`: how far to stay under the month peak

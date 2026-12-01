@@ -15,8 +15,8 @@ def cable(max_amps=32, charging_at=0, measured=True, plugged=True):
             "kw": kw(charging_at) if measured else None}
 
 
-def meter(house_kw, month_peak_kw=8.0):
-    return {"kw": house_kw, "month_peak_kw": month_peak_kw}
+def meter(house_kw, month_peak_kw=8.0, night=True):
+    return {"kw": house_kw, "month_peak_kw": month_peak_kw, "night": night}
 
 
 def test_stays_under_the_month_peak():
@@ -71,3 +71,22 @@ def test_no_meter_values_and_cables_that_are_not_there():
     assert [result[key]["why"] for key in "abc"] == ["the minimum, no values from the meter", "no answer", "not plugged in"]
     assert result["a"]["amps"] == 6
     assert plan(None, readings, {"a": {"kwh_todo": None, "end": NOW}}, NOW, INFO)["a"]["amps"] == 32
+
+
+def test_a_car_that_waits_for_the_night_rate_gets_nothing_in_the_day_rate():
+    wishes = {"a": {"wait": True}}
+    result = plan(meter(2.0, night=False), {"a": cable(), "b": cable()}, wishes, NOW, INFO)
+    assert (result["a"]["amps"], result["a"]["why"]) == (0, "waiting for the night rate")
+    assert result["b"]["amps"] == 8                                         # the other cable gets all the room
+    assert plan(meter(2.0, night=True), {"a": cable()}, wishes, NOW, INFO)["a"]["amps"] == 8
+    assert plan(meter(2.0, night=False), {"a": cable()}, {"a": {"wait": False}}, NOW, INFO)["a"]["amps"] == 8
+    assert plan(None, {"a": cable()}, wishes, NOW, INFO)["a"]["amps"] == 6  # no meter values: not known, so charge
+
+
+def test_an_end_time_that_can_not_wait_any_longer_starts_in_the_day_rate():
+    day = meter(2.0, night=False)
+    wishes = {"a": {"wait": True, "kwh_todo": 40.0, "end": NOW + datetime.timedelta(hours=9), "max_amps": 16}}
+    assert plan(day, {"a": cable()}, wishes, NOW, INFO)["a"]["why"] == "waiting for the night rate"
+    wishes["a"]["end"] = NOW + datetime.timedelta(hours=4)                  # 40 kWh x 1.1 in 4 h = 16 A, all the car takes
+    result = plan(day, {"a": cable()}, wishes, NOW, INFO)["a"]
+    assert (result["amps"], result["why"]) == (16, "end time goes first")

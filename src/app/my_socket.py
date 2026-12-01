@@ -162,7 +162,8 @@ class SocketApp:
                 abs((datetime.datetime.now() - dm.cur_time).total_seconds()) > 60:      # no recent telegram
             return web.Response(status=503)
         return web.json_response({"time": dm.ts_str(dm.cur_time), "kw": dm.kW_plus - dm.kW_min,
-                                  "quarter_kw": dm.quarter_peak, "month_peak_kw": dm.month_peak["value"]})
+                                  "quarter_kw": dm.quarter_peak, "month_peak_kw": dm.month_peak["value"],
+                                  "night": dm.cur_rate == 2})
 
     async def websocket_handler(self, request):
         """aiohttp websocket request handler"""
