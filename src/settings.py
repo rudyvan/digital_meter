@@ -27,7 +27,7 @@ cable_info = {
 
 # how the charge controller (ev session) divides the power, see README
 charge_info = {
-    "control": False,        # False: only show what would be set, True: set current and pause on the cables
+    "control": True,         # False: only show what would be set, True: set current and pause on the cables
     "night_rate": True,      # True: a car waits for the night rate unless "start now" is chosen on the entry page
     "supply_amps": 32,       # what all cables together may take
     "peak_floor_kw": 2.5,    # the month peak counts from this level, so charging may fill up to it
