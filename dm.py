@@ -3,7 +3,7 @@
 # This script will read and process data from serial P1 port of the digital meter as used in Belgium.
 # https://github.com/rudyvan/digital_meter
 
-import rich
+import rich.traceback
 
 from config import serial_port, socket_info, ths_map
 
