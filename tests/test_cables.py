@@ -38,3 +38,16 @@ def test_shelly_not_plugged_and_charging():
         "amps_set": 10, "kw": None, "session_kwh": 0}
     reading = read(shelly, shelly_answer("charger_charging", True, 16, 3.2))
     assert (reading["plugged"], reading["charging"], reading["paused"]) == (True, True, False)
+
+
+def test_set_amps_stays_between_6_and_the_cable_maximum():
+    asked = []
+
+    async def get(session, path):
+        asked.append(path)
+    for cable in load_cables(INFO):
+        cable.get = get
+        for amps in (3, 12, 40):
+            asyncio.run(cable.set_amps(None, amps))
+    assert asked[:3] == ["control?current_set=6", "control?current_set=12", "control?current_set=32"]
+    assert [path.rsplit("=", 1)[1] for path in asked[3:]] == ["6", "12", "16"]

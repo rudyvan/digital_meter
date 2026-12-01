@@ -272,7 +272,7 @@ Earlier versions were started by a line in the crontab (`@reboot .../startup_cro
 
 - the script removes the `@reboot` line from the crontab itself (the crontab as it was is kept in a file in the home folder), so the application is not started twice
 - the pyenv lines in `.bashrc` are no longer needed
-- `do.sh`, `do_py.sh` and `startup_cron.sh` are still in the project for existing installations and will be removed later
+- `do.sh`, `do_py.sh` and `startup_cron.sh` are no longer in the project, the scripts in `scripts/` replace them
 
 ## Output on a display connected to the Raspberry Pi
 
@@ -321,10 +321,6 @@ tmux a -t dm
 or to attach to the electrical vehicle management application:
 
 tmux a -t ev 
-
-or to attach to the battery storage management application:
-
-tmux a -t bs 
 
 or to attach to the logging output of the application:
 

@@ -15,39 +15,11 @@ socket_info = {
     "ws_url": "ws://{ip}:{port}/ws"}   # websocket url
 
 
-# the charge cables
+# the charge cables, both on the same 32 A supply
 cable_info = {
-    # ensure the local api is enabled with the json variant (not modbus)
-    "cable_main": {
-        "type": "nrgkick",
-        "name": "NRGKick Main 22kW",
-        "ip": "192.168.15.39",
-        "max_amps": 32,
-        "end_points": ["info", "control", "values"],
-        "port": 8765,
-        "uuid": "00000000-0000-0000-0000-000000000000",
-        "serial": "0000000",
-        "pin": "",
-        "max_power": 22,
-        "charge_rate": 1},
-    "cable_shelly": {
-        "type": "shelly",
-        "name": "Shelly 11kW",
-        "ip": "192.168.10.47",
-        "max_amps": 16}
-}
-
-# NRG Kick control json
-# is used with the control endpoint to set the charge current
-cable_control_json = {
-    "current_set": 0,    # charge current in ampere
-    "charge_pause": 0,   # 0=charge, 1=pause
-    "energy_limit": 0,   # energy limit in Wh (Watt Hours)
-    "phase_count": 3     # 1=1 phase, 2=2 phase, 3=3 phase
-}
-
-battery_info = {
-
+    # NRGkick: ensure the local api is enabled with the json variant (not modbus)
+    "cable_main":   {"type": "nrgkick", "name": "NRGKick Main 22kW", "ip": "192.168.15.39", "max_amps": 32},
+    "cable_shelly": {"type": "shelly",  "name": "Shelly 11kW",       "ip": "192.168.10.47", "max_amps": 16},
 }
 
 # client specific mapping for web_socket communications purposes

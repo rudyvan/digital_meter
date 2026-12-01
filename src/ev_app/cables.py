@@ -1,4 +1,4 @@
-"""The charge cables: read what a cable is doing over its local api. Setting current and pause comes later."""
+"""The charge cables: read what a cable is doing, set its current and pause it, over its local api."""
 
 from aiohttp import ClientTimeout
 
@@ -8,12 +8,22 @@ class Cable:
         self.key, self.name, self.ip, self.max_amps = key, info["name"], info["ip"], info["max_amps"]
 
     async def get(self, session, path):
-        async with session.get(f"http://{self.ip}/{path}", timeout=ClientTimeout(total=5)) as reply:
+        async with session.get(f"http://{self.ip}/{path}", timeout=ClientTimeout(total=5),
+                               raise_for_status=True) as reply:
             return await reply.json(content_type=None)
+
+    async def set_amps(self, session, amps):
+        """6 A is the least a car accepts, to go lower use pause"""
+        return await self.get(session, self.amps_path.format(max(6, min(self.max_amps, int(amps)))))
+
+    async def pause(self, session, paused=True):
+        return await self.get(session, self.pause_path[bool(paused)])
 
 
 class NRGkick(Cable):
     """NRGkick Gen2, the local json api must be switched on in the NRGkick app"""
+    amps_path = "control?current_set={}"
+    pause_path = {True: "control?charge_pause=1", False: "control?charge_pause=0"}
 
     async def read(self, session):
         control, values = await self.get(session, "control"), await self.get(session, "values")
@@ -29,6 +39,9 @@ class NRGkick(Cable):
 
 class ShellyCharger(Cable):
     """Shelly Top AC Portable EV Charger, it has no power measurement of its own"""
+    amps_path = 'rpc/Number.Set?owner="service:0"&role="current_limit"&value={}'
+    pause_path = {True: 'rpc/Boolean.Set?owner="service:0"&role="start_charging"&value=false',
+                  False: 'rpc/Boolean.Set?owner="service:0"&role="start_charging"&value=true'}
 
     async def read(self, session):
         reply = await self.get(session, "rpc/Shelly.GetComponents?dynamic_only=true")
