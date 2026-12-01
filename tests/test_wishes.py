@@ -40,18 +40,23 @@ def test_a_car_that_stops_by_itself_is_noticed_after_3_minutes():
     assert follow(wishes, {"a": reading(plugged=False)}, later) == [] and wishes == {}    # unplugged: forgotten
 
 
-def test_what_the_home_control_system_is_told():
-    assert to_tell({}, CARS, INFO) == {"battery": None, "ready": 0}
+def test_what_the_home_control_system_is_told_per_car():
+    things = {"Audi SQ6": {"ready": "audi_ready", "battery": "audi_battery"}, "": {"ready": "other_ready"}}
+    assert to_tell({}, CARS, INFO, things) == {"audi_ready": 0, "other_ready": 0}
     wishes = {"a": new_wish(0.0, {"car": "Audi SQ6", "soc_now": 37, "soc_target": 80}, CARS, INFO, NOW)}
-    assert to_tell(wishes, CARS, INFO) == {"battery": 35, "ready": 0}             # in steps of 5
+    assert to_tell(wishes, CARS, INFO, things)["audi_battery"] == 35              # in steps of 5
     follow(wishes, {"a": reading(session_kwh=21.1)}, NOW)                         # 19 kWh in the battery = 20%
-    assert to_tell(wishes, CARS, INFO) == {"battery": 55, "ready": 0}
-    follow(wishes, {"a": reading(session_kwh=46.0)}, NOW)
-    assert to_tell(wishes, CARS, INFO) == {"battery": 80, "ready": 100}           # charged what was asked
-    other = {"a": new_wish(0.0)}                                                  # a car without entry
-    follow(other, {"a": reading(charging=False)}, NOW)
-    follow(other, {"a": reading(charging=False)}, NOW + datetime.timedelta(minutes=4))
-    assert to_tell(other, CARS, INFO) == {"battery": None, "ready": 100}          # it stopped by itself
+    assert to_tell(wishes, CARS, INFO, things)["audi_battery"] == 55
+    follow(wishes, {"a": reading(session_kwh=46.0)}, NOW)                         # charged what was asked
+    assert to_tell(wishes, CARS, INFO, things) == {"audi_ready": 100, "audi_battery": 80, "other_ready": 0}
+    # a car that is plugged in without entry is the car of the cable, here a cable without car: another car
+    wishes = {}
+    follow(wishes, {"a": reading(charging=False), "b": reading() | {"car": "Audi SQ6"}}, NOW, CARS)
+    follow(wishes, {"a": reading(charging=False), "b": reading() | {"car": "Audi SQ6"}},
+           NOW + datetime.timedelta(minutes=4), CARS)
+    assert to_tell(wishes, CARS, INFO, things) == {"audi_ready": 0, "other_ready": 100}   # the other car stopped
+    assert (wishes["b"]["car"], wishes["b"]["max_amps"]) == ("Audi SQ6", 16)
+    assert to_tell(wishes, CARS, INFO, {"": {"ready": ""}}) == {}                 # an empty name is not sent
 
 
 def test_a_cable_gives_no_more_than_the_car_takes():

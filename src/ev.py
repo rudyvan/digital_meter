@@ -61,11 +61,10 @@ class NoLog:
 
 async def tell(home, told, wishes):
     """ send what changed to the home control system, the same way the meter application sends its values """
-    for what, value in to_tell(wishes, cars, charge_info).items():
-        if tell_things[what] and value is not None and told.get(what) != value:
-            told[what] = value
-            await home.send_ws([{"type": "th", "cmd": "set", "th": tell_things[what], "val": value}],
-                               socket_info["ws_ip"])
+    for thing, value in to_tell(wishes, cars, charge_info, tell_things).items():
+        if told.get(thing) != value:
+            told[thing] = value
+            await home.send_ws([{"type": "th", "cmd": "set", "th": thing, "val": value}], socket_info["ws_ip"])
 
 
 async def page(request):
@@ -82,7 +81,8 @@ async def wish(request):
     reading = app["readings"].get(entry["cable"])
     if not reading or not reading["plugged"]:
         return web.json_response({"error": "plug the car in first"}, status=409)
-    app["wishes"][entry["cable"]] = new_wish(reading["session_kwh"], None if entry.get("clear") else entry,
+    app["wishes"][entry["cable"]] = new_wish(reading["session_kwh"],
+                                             {"car": reading["car"]} if entry.get("clear") else entry,
                                              cars, charge_info, datetime.datetime.now())
     save(app["wishes"])
     app["poke"].set()       # do not wait for the next round to show the result
@@ -108,10 +108,10 @@ async def main():
                                                        *(cable.read(session) for cable in cables),
                                                        return_exceptions=True)
                 meter = None if isinstance(meter, Exception) else meter
-                readings = {cable.key: None if isinstance(answer, Exception) else answer | {"max_amps": cable.max_amps}
+                readings = {cable.key: None if isinstance(answer, Exception) else answer | {"max_amps": cable.max_amps, "car": cable.car}
                             for cable, answer in zip(cables, answers)}
                 now = datetime.datetime.now()
-                if events := follow(wishes, readings, now):
+                if events := follow(wishes, readings, now, cars):
                     app["events"] = (app["events"] + [f"{now:%a %H:%M} {event}" for event in events])[-5:]
                     save(wishes)
                 await tell(home, told, wishes)

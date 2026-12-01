@@ -84,7 +84,8 @@ async function refresh() {
 }
 
 function openEntry(cable) {
-  const car = Object.keys(last.cars)[0] || null;
+  const wish = last.cables.find(c => c.key === cable).wish;
+  const car = wish && wish.car in last.cars ? wish.car : null;
   entry = {cable, car, field: car ? "soc_now" : "kwh", values: {soc_target: car ? String(last.cars[car].target) : ""}};
   document.getElementById("entry").hidden = false;
   drawEntry();

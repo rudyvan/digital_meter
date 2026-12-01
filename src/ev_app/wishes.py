@@ -42,22 +42,26 @@ def new_wish(session_kwh, entry=None, cars=None, info=None, now=None):
     return wish
 
 
-def to_tell(wishes, cars, info):
-    """ what the home control system is told: the estimated battery level in % of the car whose level was typed in
-        (None when unknown, in steps of 5), and ready: 100 when a car is ready, 0 when not """
-    battery = None
-    for wish in wishes.values():
-        if wish["soc_now"] is not None and battery is None:
-            charged = (wish["kwh"] - wish.get("kwh_todo", wish["kwh"])) * info["efficiency"]
-            level = wish["soc_now"] + charged / cars[wish["car"]]["battery_kwh"] * 100
-            battery = wish["soc_target"] if wish["done"] else min(int(level // 5) * 5, 100)
-    ready = any(wish["done"] or wish.get("stopped") for wish in wishes.values())
-    return {"battery": battery, "ready": 100 if ready else 0}
+def to_tell(wishes, cars, info, things):
+    """ what the home control system is told, as {thing: value}. Per car of things (see the settings):
+        ready: 100 when that car is ready, 0 when not or not plugged in,
+        battery: the estimated battery level in %, in steps of 5, when the level was typed in """
+    told = {}
+    for car, names in things.items():
+        mine = [wish for wish in wishes.values() if (wish["car"] or "") == car]
+        if names.get("ready"):
+            told[names["ready"]] = 100 if any(wish["done"] or wish.get("stopped") for wish in mine) else 0
+        for wish in mine:
+            if names.get("battery") and wish["soc_now"] is not None:
+                charged = (wish["kwh"] - wish.get("kwh_todo", wish["kwh"])) * info["efficiency"]
+                level = wish["soc_now"] + charged / cars[car]["battery_kwh"] * 100
+                told[names["battery"]] = wish["soc_target"] if wish["done"] else min(int(level // 5) * 5, 100)
+    return told
 
 
-def follow(wishes, readings, now):
+def follow(wishes, readings, now, cars=None):
     """ once per round: forget the cables that are unplugged, count down, notice a car that is ready.
-        Returns what happened as texts, for the notifications """
+        A car that is plugged in without entry is taken as the car of the cable. Returns what happened as texts """
     events = []
     for key, reading in readings.items():
         if reading is None:
@@ -65,7 +69,7 @@ def follow(wishes, readings, now):
         if not reading["plugged"]:
             wishes.pop(key, None)
             continue
-        wish = wishes.setdefault(key, new_wish(reading["session_kwh"]))
+        wish = wishes.setdefault(key, new_wish(reading["session_kwh"], {"car": reading.get("car")}, cars))
         if wish["kwh"] is not None and not wish["done"]:
             wish["kwh_todo"] = wish["kwh"] - (reading["session_kwh"] - wish["start_kwh"])
             if wish["kwh_todo"] <= 0:

@@ -18,8 +18,12 @@ socket_info = {
 # the charge cables, both on the same 32 A supply
 cable_info = {
     # NRGkick: ensure the local api is enabled with the json variant (not modbus)
-    "cable_main":   {"type": "nrgkick", "name": "NRGKick Main 22kW", "ip": "192.168.15.39", "max_amps": 32},
-    "cable_shelly": {"type": "shelly",  "name": "Shelly 11kW",       "ip": "192.168.10.47", "max_amps": 16},
+    # car: the car that normally charges on the cable, another car is chosen on the entry page.
+    # Two cables with the same car do not charge together.
+    "cable_main":   {"type": "nrgkick", "name": "NRGKick Main 22kW", "ip": "192.168.15.39", "max_amps": 32,
+                     "car": "Audi SQ6"},
+    "cable_shelly": {"type": "shelly",  "name": "Shelly 11kW",       "ip": "192.168.10.47", "max_amps": 16,
+                     "car": "Audi SQ6"},
 }
 
 # how the charge controller (ev session) divides the power, see README
@@ -55,10 +59,12 @@ ths_map = {
     "domestic_water^pidpa": "water_meter",
 }
 
-# what the charge controller tells the home control system (socket_info["ws_ip"]), as things of that system.
-# An empty name is not sent. battery: estimated battery level in %, ready: 100 when a car is ready, else 0
-tell_things = {"battery": "", "ready": ""}
-ths_map.update({name: "" for name in tell_things.values() if name})    # so that the answers are accepted
+# what the charge controller tells the home control system (socket_info["ws_ip"]), as things of that system, per car.
+# "" is any car that is not in cars. An empty name is not sent.
+# ready: 100 when the car is ready, else 0. battery: the estimated battery level in %
+tell_things = {"Audi SQ6": {"ready": "", "battery": ""},
+               "":         {"ready": ""}}
+ths_map.update({name: "" for names in tell_things.values() for name in names.values() if name})   # to accept the answers
 
 # Settings of this installation that should not go to git (addresses, serial numbers, pins) can be put in a file
 # settings_local.py next to this one. Every name defined there replaces the one with the same name above.

@@ -11,6 +11,7 @@ async def get_json(session, url):
 class Cable:
     def __init__(self, key, info):
         self.key, self.name, self.ip, self.max_amps = key, info["name"], info["ip"], info["max_amps"]
+        self.car = info.get("car")      # the car that normally charges on this cable
 
     async def get(self, session, path):
         return await get_json(session, f"http://{self.ip}/{path}")
