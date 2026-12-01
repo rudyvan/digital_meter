@@ -22,6 +22,7 @@
   .field { display: inline-block; min-width: 150px; padding: 8px 10px; margin: 3px; border-radius: 8px; background: #2f3743; }
   .field.on { outline: 2px solid #2e6fd0; }
   .field b { font-size: 1.3em; }
+  #pad { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 14px; }   /* the buttons next to the keypad: a line shorter */
   #keys { display: grid; grid-template-columns: repeat(3, 76px); gap: 4px; margin: 8px 0; }
   #keys button { margin: 0; padding: 12px 0; font-size: 1.2em; }
 </style>
@@ -33,11 +34,15 @@
   <div><b id="entry_title"></b> &nbsp; <span id="car_buttons"></span></div>
   <div id="fields"></div>
   <div id="when"></div>
-  <div id="keys"></div>
-  <button class="go" onclick="send(false)">OK</button>
-  <button onclick="send(true)">No amount, no end time</button>
-  <button onclick="closeEntry()">Close</button>
-  <span id="message" class="warn"></span>
+  <div id="pad">
+    <div id="keys"></div>
+    <div>
+      <div id="message" class="warn"></div>
+      <button class="go" onclick="send(false)">OK</button>
+      <button onclick="send(true)">No amount, no end time</button>
+      <button onclick="closeEntry()">Close</button>
+    </div>
+  </div>
 </div>
 <script>
 const FIELDS = {soc_now: "Battery now %", soc_target: "Charge to %", kwh: "kWh to add", end: "Ready by (hhmm)"};
