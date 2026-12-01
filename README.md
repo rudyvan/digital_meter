@@ -1,18 +1,13 @@
-# Digital_meter with Energy Management Apps
+# Digital_meter with Car Charging
 
 Digital Meter Application for Belgian e-Meters.
 
 Is a standalone application that reads the digital meter and calculates the cost of electricity, gas and water based on the rates in the file `src/rates.json`.
 
-2 satellite applications are included:
-- an electrical vehicle management application
-- a battery storage management application
+A second application is included: the car charging application. It gives each charge cable its current so that the house stays under the quarter-hour peak of the month,
+and it serves a page to enter how much a car needs and by when.
 
-They all communicate with the digital meter application through a websocket server and client.
-They can run therefore on the same raspberry pi or on different machines.
-
-For Electrical Vehicle Management, NRGKick is used to manage the power consumption of the electrical vehicle.
-NRGKick is a mobile charging station that can be controlled through a mobile app and through a web interface.
+Both run on the same Raspberry Pi. Charge cables that are supported: NRGkick Gen2 and the Shelly Top AC Portable EV Charger.
 
 # Digital Meter Application
 
@@ -74,58 +69,47 @@ Another tmux session is created with the logging output of the application:
 
 
 
-# Electrical Vehicle Charging Application
+# Car Charging Application
 
-As example is created for the management of an electrical vehicle with a NRGKick charging station.
-The NRGKick charging station is connected to the electrical vehicle and to the electrical installation by standard connectors making this a very flexible setup.
+The second application, the `ev` session, decides how much current each charge cable gets.
+It asks the digital meter application for the house power and the month peak, and it reads and sets the charge cables over their local api.
 
-The vehicle charging strategy of the ev_app is as follows:
-- charge the vehicle quickly when the charge is less than 20% to ensure the vehicle is ready for an emergency trip
-- retrieve the upcoming trip and required charge from the calendar and determine charge tactics
-- charge the electrical vehicle when excess electricity is produced as indicated by the digital meter
-- or when rates are lowest (rate = 2 night)
-- and stay below the peak capacity of the current month
-- but ensures the car fully charged when needed for an upcoming trip
-- with multiple cars, manage the resources to ensure all cars are charged when needed
+## The rule
 
-This is different from the NRGKick app or other energy management solutions that charges the vehicle with all generated solar power.
+- A car that is plugged in always gets the minimum of 6 A. No car accepts less on an AC cable; on three phases that is 4.1 kW.
+- It gets more as long as the whole house, cables included, stays under the quarter-hour peak of the month.
+  Switch on the oven and the car gets less, switch it off and the car gets more again.
+- With an end time, the end time goes first: the cable gets what is needed to be ready in time, also when that goes over the month peak.
+- A cable never gives more than the car takes, and all cables together never more than the supply.
+- When the amount that was asked is charged, the cable is paused. A car that stops by itself, because its own charge target is reached, is noticed and shown.
 
-Maybe half is consumed by the house and therefore only the other half is available to charge the vehicle.
+Two cables on one car do not charge together: the first one charges.
 
-Trips are retrieved from the Google Calendar API, and the car is charged to the required level before the trip.
-Car use in the calendar is indicated by the word @car_x@ in the title of the event with car_x the name of the car in the settings file.
+## What the car does not tell
 
-One of the issues however is that the charging station does not have any information on the car in terms of battery level or required charge.
+A charge cable knows that a car is connected and how much current it takes, and nothing else.
+The battery level and the charge that is needed stay in the car.
 
-Therefore, one must 'read' the car to determine the required charge and to ensure the particular car is attached to the charging station.
+Who designed that there is no communication between the car and the cable other than the maximum current and the stop?
+The car knows its battery level, the cable knows the power that is available, and they do not talk.
 
-Unfortunately more complications to overcome as the car is not always attached to the charging station, and the charging station does not have a way to communicate with the car.
+Earlier versions tried to read the car over the internet, with Smartcar and with Audi Connect. Both need accounts, tokens and a cloud that is in the way.
+Typing in the battery level on the entry page is simpler and works for every car.
 
-Who designed that there is no comms between the car and the charging station other than the max ampere the car accepts and the abort?
+## The charge cables
 
-Stupid, as the car knows the battery level and the required charge, and the charging station knows the available power and the max ampere the car accepts.
-
-## NRGKick Charging Station
-
+| Cable | Current | Measures power | Local api |
+|---|---|---|---|
+| NRGkick Gen2 | 6 to 32 A | yes | json over http, to switch on in the NRGkick app |
+| Shelly Top AC Portable EV Charger | 6 to 16 A | no | Shelly RPC over http |
 
 ![nrgkick.jpg](./docs/nrgkick.jpg)
 
-For the ev_app to work, one must request to enable the json NRGKick API by NRGKick.
-The NRGKick API is a json API that allows to control the NRGKick charging station.
+For the NRGkick the Local API must be enabled: in the NRGkick app select Extended and press the Local API button, and choose the json variant.
 
 ![nrgkick_app.jpg](./docs/nrgkick_app.jpg)
 
-If the Local API is not enabled, the ev_app will not work.
-See therefore the NRG Kick app, select Extended and press the Local API button.
-This allows to enroll for the latest firmware and to enable the Local API, but at time of writing, this can take up to 17 days!
-
-The NRGKick API is used to control the charging station and to retrieve the current status of the charging station.
-The API is fairly simple with 3 GET requests:
-- Endpoint GET /info
-- Endpoint GET /control
-- Endpoint GET /values
-
-The control endpoint is used to start and stop the charging of the vehicle, and this is all it does:
+The api has 3 endpoints: `/info`, `/control` and `/values`. The control endpoint is all there is to steer the cable:
 
 ```json
 {
@@ -136,39 +120,42 @@ The control endpoint is used to start and stop the charging of the vehicle, and 
 }
 ```
 
-## Smartcar API
+The Shelly cable has no power measurement, the controller takes the current it has set as what the car uses.
+Another type of cable needs a small class in `src/ev_app/cables.py` that can read the cable, set its current and pause it.
 
-Most cars have an online API to retrieve the car information and to control the car.
-Smartcar is a platform that connects to the car API and allows to retrieve the car information and to control the car through the Smartcar API, which is the same for all cars.
+## The entry and status page
 
-For the car to work, one must request to enable the Smartcar API by Smartcar and link the car to the Smartcar API.
-It is a little complicated as the connection has to be made through the Smartcar app while logging in with the car credentials.
-Information has to be retrieved through the Smartcar API and the car is controlled through the Smartcar API.
+The `ev` session serves one page for phone, PC and wall display: `http://<the raspberry pi>:8082`
 
-Issue is that you need to have ngrok running on your machine to receive the callback from Smartcar, and the callback has to be forwarded to the raspberry pi.
-This reverse uri has to be set in the Smartcar app.
+It shows the month peak, the quarter-hour so far and the house power, and per cable what it does, what is charged in this session,
+what is still to charge, the time left and the moment the car is ready. The time left follows the house: it gets longer when the house uses more.
 
-Not impossible, but a little bit of a hassle and ngrok does not come for free if you want a tunnel that is always open.
+Press "Set charge" on a cable with a car plugged in and type on the keypad of the page:
 
-So what are the alternatives?
+- for a car of the settings: what the battery has now and the percentage to charge to
+- for another car: the kWh to add, or nothing to charge until the car stops
+- ready by: the end time as 4 digits, 0700 is 7 in the morning; leave it empty to stay under the month peak
 
-## Audi Connect
+Without an entry a car simply charges by the rule until it stops by itself. Unplugging the car ends the entry.
 
-Audi Connect is a platform that connects to the car API and allows to retrieve the car information and to control the car through the Audi Connect API, which is the same for all Audi cars.
+On a Shelly Wall Display the page is shown through the Home Assistant app: enter the address of the page as the server.
 
-For access to data of the car to work, one must use the Audi Connect APP and register the vehicles.
+## Settings of the car charging
 
-I have an Audi Q4 e-tron, so i could just settle with audi connect and forgo a more generic solution with smartcar.
+In `src/settings.py`:
 
-There is a library for the audi connect api:
+- `cable_info`: the cables, with their type, address and maximum current
+- `cars`: the cars for the entry page, with the usable battery in kWh, the charge target set in the car and the current the car takes
+- `charge_info`:
+  - `control`: `False` only shows what would be set, `True` sets current and pause on the cables. Start with `False` and look at the plan first.
+  - `supply_amps`: what all cables together may take
+  - `peak_floor_kw`: the month peak counts from this level (2.5 kW is billed anyway)
+  - `margin_kw`: how far to stay under the month peak
+  - `contingency`: durations are shown, and end times planned, this much longer
+  - `efficiency`: the part of what the cable gives that ends up in the battery
+  - `page_port`: the port of the entry and status page
 
-https://github.com/timgursky/audiconnectpy.git   and after some testing, it seems to work well.
-
-So then i settled with the audi connect api, and the ev_app is now able to retrieve the car information and to control the car through the Audi Connect API.
-
-Edit and complete the _secrets.json file in the root of the project with the required information and move it to secrets.json in the home directory of the user pi.
-
-
+Look at the controller with `tmux a -t ev`.
 
 # Management of Energy Storage
 
@@ -197,28 +184,11 @@ Most batteries are not certified for Belgium, so you have to check with the manu
 
 And most suppliers come with their own energy management system, not adapted for the spot pricing and peak capacity in Belgium.
 
-# Interaction and collaboration between the apps
+# How the applications talk
 
-Energy optimisation is a complex task and requires the collaboration between the different applications to meet the operational and financial requirements of the user.
-Resources are constrained and have to be managed between the different applications.
-
-## How they are talking?
-
-Each app has a websocket server and client to stream to receive commands or to forward the data.
-
-## What are they talking to each other?
-
-- The digital meter application informs the other apps from the current/expected rates, current usage and peak gap or overshoot.
-- The ev_app determines charging needs and tactics (how long charging at what rate) and takes a cut from the digital meter available power bandwidth.
-- Should there be a short fall in power, the ev_app can request the battery for help.
-- The bs_app will manage the battery to store energy when it is cheap and use it when it is expensive, and to reduce the peak power use.
-
-Settings happen on the spot, therefore the apps have to be able to react quickly to the changing rates, usage and peak power.
-Should the house consumption suddenly increase or clouds hinder solar production, the ev_app has to reduce the charging rate or stop charging, or get more help from the battery.
-Equally, when a car is needed for a sudden trip, the ev_app has to ensure the car is fully charged, when the trip starts, ignoring rate and peak power optimisations. 
-
-A cloud application could be more powerful as it could include weather prediction patterns, but the latency is high for the quick reactions needed in energy management.
-
+- The car charging application asks the digital meter application for the live values (house power, quarter-hour so far, month peak) with `GET /meter` on the port of the websocket server. Only the machine itself gets an answer.
+- The digital meter application sends its values to the home control system over a websocket, see "Websocket Server and Client".
+- Both run on the same Raspberry Pi, each in its own tmux session, started by one service.
 
 # Installation
 
