@@ -168,7 +168,8 @@ class ChargeController(Page):
                     if events := self.wishes.follow(readings, now):
                         self.events = (self.events + [f"{now:%a %H:%M} {event}" for event in events])[-5:]
                         self.wishes.save()
-                    await self.tell()
+                    if meter:       # the answers of the home control system arrive at the meter application
+                        await self.tell()
                     todo = self.plan(meter, readings, now)
                     problem = ""
                     if self.info["control"]:
