@@ -19,11 +19,10 @@ socket_info = {
 cable_info = {
     # NRGkick: ensure the local api is enabled with the json variant (not modbus)
     # car: the car that normally charges on the cable, another car is chosen on the entry page.
-    # Two cables with the same car do not charge together.
+    # Without car a cable starts as "other car". Two cables with the same car do not charge together.
     "cable_main":   {"type": "nrgkick", "name": "NRGKick Main 22kW", "ip": "192.168.15.39", "max_amps": 32,
                      "car": "Audi SQ6"},
-    "cable_shelly": {"type": "shelly",  "name": "Shelly 11kW",       "ip": "192.168.10.47", "max_amps": 16,
-                     "car": "Audi SQ6"},
+    "cable_shelly": {"type": "shelly",  "name": "Shelly 11kW",       "ip": "192.168.10.47", "max_amps": 16},
 }
 
 # how the charge controller (ev session) divides the power, see README
