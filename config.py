@@ -15,19 +15,26 @@ socket_info = {
     "ws_url": "ws://{ip}:{port}/ws"}   # websocket url
 
 
-# NRG Kick cables
+# the charge cables
 cable_info = {
     # ensure the local api is enabled with the json variant (not modbus)
     "cable_main": {
+        "type": "nrgkick",
         "name": "NRGKick Main 22kW",
         "ip": "192.168.15.39",
+        "max_amps": 32,
         "end_points": ["info", "control", "values"],
         "port": 8765,
         "uuid": "00000000-0000-0000-0000-000000000000",
         "serial": "0000000",
         "pin": "",
         "max_power": 22,
-        "charge_rate": 1}
+        "charge_rate": 1},
+    "cable_shelly": {
+        "type": "shelly",
+        "name": "Shelly 11kW",
+        "ip": "192.168.10.47",
+        "max_amps": 16}
 }
 
 # NRG Kick control json
