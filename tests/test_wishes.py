@@ -37,9 +37,19 @@ def test_counting_down_until_what_was_asked_is_charged():
     wishes["a"]["start_kwh"] = 3.0
     assert wishes.follow({"a": reading(session_kwh=7.0)}, NOW) == []
     assert wishes["a"]["kwh_todo"] == 6.0
-    assert wishes.follow({"a": reading(session_kwh=13.0)}, NOW) == ["a: charged what was asked"]
+    assert wishes.follow({"a": reading(session_kwh=13.0)}, NOW) == ["a: charged what was asked, 10.0 kWh"]
     result = plan({"kw": 2.0, "month_peak_kw": 8.0}, {"a": reading(session_kwh=13.0)}, wishes, NOW, INFO)["a"]
     assert (result["amps"], result["why"]) == (0, "charged what was asked")
+
+
+def test_a_finished_charge_tells_the_average_current_and_the_month_peak():
+    wishes = wishes_with(a={"car": None, "kwh": 6.9})
+    wishes.follow({"a": reading()}, NOW, {"month_peak_kw": 4.28})
+    wishes.follow({"a": reading(session_kwh=3.0)}, NOW + datetime.timedelta(seconds=30), {"month_peak_kw": 5.0})
+    wishes["a"]["charge_s"] = 3540              # with the last round, which counts at most a minute: an hour
+    assert wishes.follow({"a": reading(session_kwh=6.9)}, NOW + datetime.timedelta(hours=1), {"month_peak_kw": 5.08}) \
+        == ["a: charged what was asked, 6.9 kWh at 10.0 A on average, month peak 4.28 → 5.08 kW"]
+    assert (wishes["a"]["avg_amps"], wishes["a"]["peak_start"], wishes["a"]["peak_end"]) == (10.0, 4.28, 5.08)
 
 
 def test_a_car_that_stops_by_itself_is_noticed_after_3_minutes():
@@ -47,7 +57,7 @@ def test_a_car_that_stops_by_itself_is_noticed_after_3_minutes():
     assert wishes.follow({"a": reading(charging=False)}, NOW) == []           # a plugged-in car gets a wish by itself
     assert wishes.follow({"a": reading(charging=False)}, NOW + datetime.timedelta(minutes=2)) == []
     later = NOW + datetime.timedelta(minutes=4)
-    assert wishes.follow({"a": reading(charging=False)}, later) == ["a: the car stopped charging by itself"]
+    assert wishes.follow({"a": reading(charging=False)}, later) == ["a: the car stopped charging by itself, 0.0 kWh"]
     assert wishes.follow({"a": reading(charging=False)}, later) == []         # said once
     assert wishes.follow({"a": reading(plugged=False)}, later) == [] and wishes == {}     # unplugged: forgotten
 

@@ -6,7 +6,7 @@ import json
 
 STATE_FILE = "ev_state.json"    # next to data.pickle, so the wishes survive a restart
 STOPPED_AFTER_S = 180           # a car that takes nothing for this long, while it may, has stopped by itself
-TIMES = ("end", "idle_since")
+TIMES = ("end", "idle_since", "seen")
 
 
 class Wishes(dict):
@@ -62,7 +62,19 @@ class Wishes(dict):
                     told[names["battery"]] = wish["soc_target"] if wish["done"] else min(int(level // 5) * 5, 100)
         return told
 
-    def follow(self, readings, now):
+    @staticmethod
+    def result(wish, reading, meter):
+        """ how a finished charge went: the average current while the car charged, the month peak before and after """
+        kwh, hours = reading["session_kwh"] - wish["start_kwh"], wish.get("charge_s", 0) / 3600
+        wish["avg_amps"] = round(kwh * 1000 / (3 * 230) / hours, 1) if hours else None
+        wish["peak_end"] = meter["month_peak_kw"] if meter else None
+        text = f", {kwh:.1f} kWh" + (f" at {wish['avg_amps']} A on average" if wish["avg_amps"] else "")
+        start, end = wish.get("peak_start"), wish["peak_end"]
+        if start is not None and end is not None:
+            text += f", month peak {start:.2f} → {end:.2f} kW" if end > start else f", month peak unchanged at {end:.2f} kW"
+        return text
+
+    def follow(self, readings, now, meter=None):
         """ once per round: forget the cables that are unplugged, count down, notice a car that is ready.
             A car that is plugged in without entry is taken as the car of the cable. Returns what happened as texts """
         events = []
@@ -73,11 +85,16 @@ class Wishes(dict):
                 self.pop(key, None)
                 continue
             wish = self.setdefault(key, self.new(reading["session_kwh"], {"car": reading.get("car")}))
+            if reading["charging"]:     # the time it charges and the month peak before, for the result at the end
+                wish["charge_s"] = wish.get("charge_s", 0) + min((now - wish.get("seen", now)).total_seconds(), 60)
+                if meter and wish.get("peak_start") is None:
+                    wish["peak_start"] = meter["month_peak_kw"]
+            wish["seen"] = now
             if wish["kwh"] is not None and not wish["done"]:
                 wish["kwh_todo"] = wish["kwh"] - (reading["session_kwh"] - wish["start_kwh"])
                 if wish["kwh_todo"] <= 0:
                     wish["done"] = True
-                    events.append(f"{key}: charged what was asked")
+                    events.append(f"{key}: charged what was asked" + self.result(wish, reading, meter))
             if wish["end"] and reading["charging"]:     # with an end time the waiting is over once the car charges
                 wish["wait"] = False
             idle = not reading["charging"] and not reading["paused"]
@@ -85,5 +102,5 @@ class Wishes(dict):
             wish["idle_since"] = (wish["idle_since"] or now) if idle else None
             wish["stopped"] = idle and (now - wish["idle_since"]).total_seconds() > STOPPED_AFTER_S
             if wish["stopped"] and not was_stopped:
-                events.append(f"{key}: the car stopped charging by itself")
+                events.append(f"{key}: the car stopped charging by itself" + self.result(wish, reading, meter))
         return events

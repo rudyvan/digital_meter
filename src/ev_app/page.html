@@ -7,6 +7,8 @@
 <style>
   body { font: 17px/1.35 sans-serif; margin: 0; padding: 10px; background: #14171c; color: #e8e8e8; }
   #top { padding: 6px 10px; color: #b9c2cc; }
+  #events { height: 2.7em; overflow: hidden; padding: 0 10px; }    /* always 2 lines, so the page never scrolls */
+  #events div { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   #cables { display: flex; flex-wrap: wrap; gap: 10px; }
   .cable { flex: 1 1 320px; background: #1f242c; border-radius: 10px; padding: 10px 14px; }
   .cable h2 { font-size: 1.1em; margin: 0 0 4px; }
@@ -29,6 +31,7 @@
 </head>
 <body>
 <div id="top">loading…</div>
+<div id="events" class="dim"></div>
 <div id="cables"></div>
 <div id="entry" hidden>
   <div><b id="entry_title"></b> &nbsp; <span id="car_buttons"></span></div>
@@ -67,6 +70,9 @@ function cableCard(c, now) {
           + (w.stopped ? `<div class="warn">the car stopped charging by itself</div>` : "");
     if (w.kwh != null && !w.done) figures += fig("Still to charge", Math.max(w.kwh_todo ?? w.kwh, 0).toFixed(1) + " kWh");
     if (p.ready) figures += fig("Time left, about", duration(p.ready, now)) + fig("Ready", clock(p.ready));
+    if (w.avg_amps != null) figures += fig("Average", w.avg_amps + " A");
+    if (w.peak_start != null && w.peak_end != null)
+      figures += fig("Month peak", w.peak_end > w.peak_start ? `${w.peak_start.toFixed(2)} → ${w.peak_end.toFixed(2)} kW` : "unchanged");
   }
   return `<div class="cable"><h2>${c.name} <span class="dim">– ${r.state}</span></h2>
     <div class="big">${r.kw == null ? (r.charging ? "charging" : "–") : kw(r.kw)} <span class="dim">at ${r.amps_set} A${r.paused ? ", paused" : ""}</span></div>
@@ -81,8 +87,8 @@ async function refresh() {
     if (!last.cables) return;
     const m = last.meter;
     document.getElementById("top").innerHTML = (m ? fig("Month peak", kw(m.month_peak_kw)) + fig("This quarter so far", kw(m.quarter_kw)) + fig("House now", kw(m.kw))
-        : `<span class="warn">no values from the meter</span>`) + (last.control ? "" : `<div class="warn">showing only, nothing is set on the cables</div>`)
-        + last.events.map(e => `<div class="dim">${e}</div>`).join("");
+        : `<span class="warn">no values from the meter</span>`) + (last.control ? "" : `<div class="warn">showing only, nothing is set on the cables</div>`);
+    document.getElementById("events").innerHTML = last.events.slice(-2).map(e => `<div>${e}</div>`).join("");
     document.getElementById("cables").innerHTML = last.cables.map(c => cableCard(c, last.now)).join("");
   } catch (error) {
     document.getElementById("top").innerHTML = `<span class="warn">no connection with the charge controller</span>`;
@@ -94,9 +100,10 @@ function openEntry(cable) {
   const car = wish && wish.car in last.cars ? wish.car : null;
   entry = {cable, car, wait: last.night_rate, field: car ? "soc_now" : "kwh", values: {soc_target: car ? String(last.cars[car].target) : ""}};
   document.getElementById("entry").hidden = false;
+  document.getElementById("events").hidden = true;      // the panel gets the room of the events
   drawEntry();
 }
-function closeEntry() { entry = null; document.getElementById("entry").hidden = true; }
+function closeEntry() { entry = null; document.getElementById("entry").hidden = true; document.getElementById("events").hidden = false; }
 function pickCar(car) {
   entry.car = car; entry.field = car ? "soc_now" : "kwh";
   entry.values = {end: entry.values.end, soc_target: car ? String(last.cars[car].target) : ""};

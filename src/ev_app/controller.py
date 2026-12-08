@@ -182,7 +182,7 @@ class ChargeController(Page):
                 while True:
                     meter, readings = await self.read(session)
                     now = datetime.datetime.now()
-                    if events := self.wishes.follow(readings, now):
+                    if events := self.wishes.follow(readings, now, meter):
                         self.events = (self.events + [f"{now:%a %H:%M} {event}" for event in events])[-5:]
                         self.wishes.save()
                         log.info("; ".join(events))
