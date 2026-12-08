@@ -15,11 +15,7 @@ Both run on the same Raspberry Pi. Charge cables that are supported: NRGkick Gen
 
 You need to request fluvius to activate the P1 port on your meter via myfluvius.be.
 
-Check the screen output of the meter to see if the P1 port is active:
-
-![P1 port.png](./docs/P1_port.png)
-
-An arrow has to appear above P1 (indicated by 8), then the port is active and opened.
+On a Sagemcom XT211, look for an arrow above symbol 8 on the meter display to confirm that the user ports are active.
 
 It streams the data every second on high serial speed on the port P1 (below the yellow cover). 
 
@@ -42,7 +38,7 @@ ls /dev/ttyUSB*
 
 Should you need to change it, edit the file `src/settings.py`.
 
-Is the cable too short, you must use a shielded USB extension cable as speed is a fast 100k baud.
+The P1 connection runs at 115,200 baud. If you need a USB extension, use a short, shielded cable.
 
 # Screen Output
 
