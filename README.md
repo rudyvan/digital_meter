@@ -1,5 +1,10 @@
 # Digital_meter with Car Charging
 
+> **This repository is no longer maintained.** Its meter reading and car
+> charging have been integrated into another home-control system, where they
+> are developed further. The program and this README are kept as they were last
+> changed, in December 2026.
+
 Digital Meter Application for Belgian e-Meters.
 
 Is a standalone application that reads the digital meter and calculates the cost of electricity, gas and water based on the rates in the file `src/rates.json`.
